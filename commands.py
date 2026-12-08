@@ -1,0 +1,102 @@
+"""Forgiving reader for amc commands: keep what makes sense, drop the rest and say what was dropped.
+
+Only the words listed here ever reach gk (so no file arguments such as src2), and numbers are clamped.
+"""
+import re
+
+PATTERNS = ("tresillo", "cinquillo", "bembe", "bell6", "clave32", "clave23", "rumba32", "gahu", "shiko", "soukous",
+            "bossa", "samba", "fume", "teental", "jhaptaal", "aksak7", "aksak9", "aksak11", "maqsum", "baladi",
+            "saidi", "ayoub", "malfuf")
+NUMBERS = {  # key: (lowest, highest, whole number)
+    "s": (0.25, 4, False), "ss": (0.25, 4, False), "env": (0, 50, False), "rv": (0, 1, False), "w": (1, 64, True),
+    "sw": (0, 90, False), "cyc": (0.5, 16, False), "rot": (-64, 64, True), "ek": (1, 32, True),
+    "en": (2, 32, True), "fg": (-60, 6, False), "lk": (2, 16, True), "seed": (0, 2**31 - 1, True),
+}
+FLAGS = ("snap", "nofill", "sim", "con")
+MODES = ("rw", "q", "poly", "lib")
+PLAIN_WORDS = {  # everyday words people type
+    "slow": ["s", "0.8"], "fast": ["s", "1.25"], "reverse": ["rv", "0.5"], "backwards": ["rv", "1"],
+    "chop": ["l", "/2"], "glitch": ["m", "lib", "con"], "hypnotic": ["m", "lib", "sim"], "grid": ["m", "q"],
+    "polyrhythm": ["m", "poly"], "quantize": ["m", "q"], "library": ["m", "lib"], "rework": ["m", "rw"],
+}
+
+
+def number(text, low, high, whole):
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    if value != value or value in (float("inf"), float("-inf")):
+        return None
+    value = min(max(value, low), high)
+    return str(int(value)) if whole else f"{value:g}"
+
+
+def shaped(key, text):
+    """Checked argument for the keys that are not plain numbers, or None."""
+    if key == "l":
+        m = re.fullmatch(r"([/*]?)(\d{1,5})", text)
+        if not m:
+            return None
+        op, n = m.group(1), int(m.group(2))
+        return op + str(min(max(n, 1), 16)) if op else str(min(max(n, 40), 5000))
+    if key == "pat":
+        if text.lower() in PATTERNS:
+            return text.lower()
+        if re.fullmatch(r"\+\d{1,2}(,\d{1,2}){1,11}", text):
+            return text
+        ok = re.fullmatch(r"[xX1#o.\-_0|,;]{2,64}", text) and re.search(r"[xX1#o]", text)
+        return text if ok else None
+    if key == "c":
+        return text if re.fullmatch(r"\d{1,5},\d{1,5}(;\d{1,5},\d{1,5}){0,3}", text) else None
+    if key == "acc":
+        return text if re.fullmatch(r"-?\d{1,2}(,-?\d{1,2}){0,15}", text) else None
+    if key == "pr":
+        stream = r"([1-9]|1[0-6])(@\d{2,4})?(:\d{1,5}-\d{1,5})?"
+        return text if re.fullmatch(stream + "(;" + stream + "){0,3}", text) else None
+    return None
+
+
+def read(text):
+    """Return (amc words, dropped words, mode). Empty words and no drops means nothing was said."""
+    words = [w.strip() for w in text.split() if w.strip()][:60]
+    queue = []
+    for w in words:
+        low = w.lower()
+        if low in PLAIN_WORDS:
+            queue += PLAIN_WORDS[low]
+        elif low in PATTERNS and (not queue or queue[-1].lower() != "pat"):
+            queue += ["pat", low]
+        elif low not in ("amc", "audio", "/amc", "and", "with", "please"):
+            queue.append(w)
+    kept, dropped, mode, i = {}, [], None, 0
+    while i < len(queue):
+        key, arg = queue[i].lower(), queue[i + 1] if i + 1 < len(queue) else None
+        if key == "m" and arg and arg.lower() in MODES:
+            mode, i = arg.lower(), i + 2
+        elif key in ("q", "poly", "lib", "rw"):
+            mode, i = key, i + 1
+        elif key in FLAGS:
+            kept[key], i = None, i + 1
+        else:
+            value = None
+            if arg is not None:
+                value = number(arg, *NUMBERS[key]) if key in NUMBERS else shaped(key, arg)
+            if value is None:
+                dropped.append(queue[i])
+                i += 1
+            else:
+                kept[key], i = value, i + 2
+    if mode is None:  # a key that only one style understands picks that style
+        if "pr" in kept:
+            mode = "poly"
+        elif {"pat", "ek", "en", "nofill", "cyc"} & kept.keys():
+            mode = "q"
+        elif {"sim", "con", "lk"} & kept.keys():
+            mode = "lib"
+    if "ek" in kept and int(kept["ek"]) > int(kept.get("en", 8)):
+        kept["ek"] = kept.get("en", "8")
+    out = ["m", mode] if mode and mode != "rw" else []
+    for key, value in kept.items():
+        out += [key] if value is None else [key, value]
+    return out, dropped, mode or "rw"
