@@ -1,0 +1,19 @@
+[Unit]
+Description=gk public Telegram bot (sandboxed)
+ConditionPathExists=%h/gk-bot/token
+
+[Service]
+# anyone can send files here: sandbox.sh hides the home directory; the limits below cap one job
+ExecStart=%h/gk-bot/sandbox.sh /usr/bin/python3 /app/bot.py
+Restart=always
+RestartSec=20
+MemoryMax=3G
+MemorySwapMax=0
+CPUQuota=400%
+CPUWeight=20
+TasksMax=200
+LimitFSIZE=1G
+Nice=10
+
+[Install]
+WantedBy=default.target
