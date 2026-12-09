@@ -1,6 +1,8 @@
 [Unit]
 Description=gk public Telegram bot (sandboxed)
 ConditionPathExists=%h/gk-bot/token
+After=gk-botapi.service
+Wants=gk-botapi.service
 
 [Service]
 # anyone can send files here: sandbox.sh hides the home directory; the limits below cap one job

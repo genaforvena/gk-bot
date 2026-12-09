@@ -1,0 +1,17 @@
+[Unit]
+Description=Local Telegram Bot API server for the gk bot (files up to 2 GB; data in RAM only)
+ConditionPathExists=%h/gk-bot/botapi.env
+After=docker.service
+
+[Service]
+ExecStartPre=-/usr/bin/docker rm -f gk-botapi
+ExecStartPre=/usr/bin/rm -rf /dev/shm/gk-botapi
+ExecStartPre=/usr/bin/install -d -m 700 /dev/shm/gk-botapi
+ExecStart=/usr/bin/docker run --rm --name gk-botapi --user 1000:1000 -p 127.0.0.1:8081:8081 --env-file %h/gk-bot/botapi.env --memory 1g --cpus 2 -v /dev/shm/gk-botapi:/var/lib/telegram-bot-api --entrypoint sh aiogram/telegram-bot-api:latest -c 'exec telegram-bot-api --api-id="$TELEGRAM_API_ID" --api-hash="$TELEGRAM_API_HASH" --local --http-ip-address=0.0.0.0 --http-port=8081 --dir=/var/lib/telegram-bot-api --temp-dir=/tmp'
+ExecStop=/usr/bin/docker stop gk-botapi
+ExecStopPost=/usr/bin/rm -rf /dev/shm/gk-botapi
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

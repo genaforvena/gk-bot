@@ -4,6 +4,8 @@ The language follows the sender's Telegram `language_code`: Russian when it star
 Nothing about the user is stored or logged here; the language is read per message and used once.
 Run the self-test: python3 -m unittest test_self
 """
+import os
+
 
 TEXT = {
     # key: (English, Russian). {names} are filled by t().
@@ -21,7 +23,7 @@ TEXT = {
         "3. Under every result: try another style, or 🔁 again for a new take.\n\n"
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
-        "Telegram lets me receive files up to 20 MB (links have no such limit). Two jobs per person, one at a time "
+        "I can receive files up to @MB@ MB (links have no such limit). Two jobs per person, one at a time "
         "for everybody.\n\nPrivacy: your files are deleted after each job and nothing is logged about you. "
         "I remember your last source for an hour, in memory only.\nCode: github.com/genaforvena/grainneukeln",
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
@@ -29,7 +31,7 @@ TEXT = {
         "3. Под каждым результатом: другой стиль или 🔁 «ещё раз» для новой версии.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "
-        "Telegram принимает от меня файлы до 20 МБ (ссылки без такого ограничения). Две задачи на человека, "
+        "Я принимаю файлы до @MB@ МБ (ссылки без такого ограничения). Две задачи на человека, "
         "одна за раз у всех.\n\nКонфиденциальность: файлы удаляются после каждой задачи, о вас ничего не "
         "записывается. Последний источник я помню час, только в памяти.\nКод: github.com/genaforvena/grainneukeln",
     ),
@@ -79,8 +81,8 @@ TEXT = {
                 "\nПропускаю, что не знаю: {words} (/commands)"),
     "too_big_result": ("The result is bigger than Telegram allows. Try a shorter source.",
                        "Результат больше, чем разрешает Telegram. Попробуйте более короткий источник."),
-    "file_too_big": ("Telegram only lets me receive files up to 20 MB. Trim it, or send a link.",
-                     "Telegram принимает от меня файлы только до 20 МБ. Обрежьте его или пришлите ссылку."),
+    "file_too_big": ("I can only receive files up to @MB@ MB. Trim it, or send a link.",
+                     "Я принимаю файлы только до @MB@ МБ. Обрежьте его или пришлите ссылку."),
     "fetch_failed": ("I could not fetch the file from Telegram. Please send it again.",
                      "Не смог получить файл из Telegram. Пришлите его снова."),
     "unknown_type": ("I cannot read that file type. Audio or video files work.",
@@ -141,8 +143,12 @@ def lang_of(user):
     return "ru" if code.lower().startswith("ru") else "en"
 
 
+LIMIT_MB = 200 if os.environ.get("GK_BOT_API") else 20  # a local Bot API server lifts the cloud limit
+
+
 def t(lang, key, **names):
     """The text for `key` in `lang`, with {names} filled. Unknown languages fall back to English."""
     english, russian = TEXT[key]
     text = russian if lang == "ru" else english
+    text = text.replace("@MB@", str(LIMIT_MB))
     return text.format(**names) if names else text

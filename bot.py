@@ -6,7 +6,7 @@ Nothing is written down: job files live in a temporary directory, the queue and 
 typed commands, one hour) live in memory only, and no user ids, links or captions are logged. Stdlib only;
 shells out to gk, ffmpeg, ffprobe, yt-dlp and curl. One job at a time.
 """
-import json, queue, random, re, subprocess, sys, tempfile, threading, time, urllib.parse
+import json, os, queue, random, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
 from pathlib import Path
 
 import commands
@@ -16,7 +16,9 @@ import video
 HERE = Path(__file__).resolve().parent
 ACCEPT_SECONDS, AUDIO_SECONDS, VIDEO_SECONDS = 25 * 60, 10 * 60, 5 * 60  # longer sources are trimmed
 QUEUE_MAX, PER_CHAT_MAX, REMEMBER_SECONDS = 20, 2, 3600
-IN_LIMIT, OUT_LIMIT = 20_000_000, 49_000_000  # cloud Bot API limits
+# GK_BOT_API points at a local Telegram Bot API server (files up to 2 GB); without it the cloud limits apply.
+API_BASE = os.environ.get("GK_BOT_API", "").rstrip("/")
+IN_LIMIT, OUT_LIMIT = (200_000_000, 200_000_000) if API_BASE else (20_000_000, 49_000_000)
 HOSTS = ("youtube.com", "youtu.be", "soundcloud.com")
 FORMATS = {"ogg", "mp3", "wav", "flac", "aac", "aiff", "caf", "amr", "mov", "matroska", "avi", "mpegts", "mpeg"}
 SAFE_IN = ["-protocol_whitelist", "file,pipe"]
@@ -193,7 +195,7 @@ class Bot:
             cmd += ["--form-string", f"{key}={value}"]
         if upload:
             cmd += ["-F", f"{upload[0]}=@{upload[1]}"]
-        url = f'url = "https://api.telegram.org/bot{self.token}/{method}"\n'
+        url = f'url = "{API_BASE or "https://api.telegram.org"}/bot{self.token}/{method}"\n'
         p = subprocess.run(cmd, input=url, capture_output=True, text=True)
         reply = json.loads(p.stdout or "{}")
         if not reply.get("ok"):
@@ -220,6 +222,13 @@ class Bot:
             raise Refused("file_too_big")
         path = self.api("getFile", {"file_id": meta["file_id"]})["file_path"]
         dest = work / "src.bin"
+        if API_BASE:  # the local server stores the file and returns its path: copy it, then delete the server's copy
+            try:
+                shutil.copyfile(path, dest)
+                os.unlink(path)
+            except OSError:
+                raise Refused("fetch_failed")
+            return dest
         url = f'url = "https://api.telegram.org/file/bot{self.token}/{path}"\n'
         p = subprocess.run(["curl", "-sSf", "--max-time", "300", "-o", str(dest), "-K", "-"],
                            input=url, capture_output=True, text=True)

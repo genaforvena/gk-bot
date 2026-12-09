@@ -1,0 +1,5 @@
+[Unit]
+Description=Delete anything older than 15 minutes from the gk bot's local API server directory
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/find /dev/shm/gk-botapi -type f -mmin +15 -delete

@@ -1,0 +1,7 @@
+[Unit]
+Description=Sweep the gk bot's local API server directory
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
