@@ -10,6 +10,7 @@ import json, queue, random, re, subprocess, sys, tempfile, threading, time, urll
 from pathlib import Path
 
 import commands
+import strings
 import video
 
 HERE = Path(__file__).resolve().parent
@@ -19,46 +20,31 @@ IN_LIMIT, OUT_LIMIT = 20_000_000, 49_000_000  # cloud Bot API limits
 HOSTS = ("youtube.com", "youtu.be", "soundcloud.com")
 FORMATS = {"ogg", "mp3", "wav", "flac", "aac", "aiff", "caf", "amr", "mov", "matroska", "avi", "mpegts", "mpeg"}
 SAFE_IN = ["-protocol_whitelist", "file,pipe"]
-STYLES = {  # button id -> (label, amc words)
-    "rw": ("🔀 Rework", []),
-    "hs": ("🐢 Half and slow", ["l", "/2", "ss", "0.9", "s", "0.85"]),
-    "tr": ("🥁 Tresillo", ["m", "q", "pat", "tresillo", "snap"]),
-    "bm": ("🔔 Bembe", ["m", "q", "pat", "bembe", "snap"]),
-    "py": ("🌀 4 against 3", ["m", "poly", "pr", "4;3"]),
-    "ls": ("🌊 Hypnotic", ["m", "lib", "sim", "lk", "6"]),
-    "lc": ("⚡ Glitch", ["m", "lib", "con", "lk", "8"]),
-    "rn": ("🎲 Surprise me", None),
+STYLES = {  # button id -> amc words (labels: strings.TEXT["style_" + id])
+    "rw": [],
+    "hs": ["l", "/2", "ss", "0.9", "s", "0.85"],
+    "tr": ["m", "q", "pat", "tresillo", "snap"],
+    "bm": ["m", "q", "pat", "bembe", "snap"],
+    "py": ["m", "poly", "pr", "4;3"],
+    "ls": ["m", "lib", "sim", "lk", "6"],
+    "lc": ["m", "lib", "con", "lk", "8"],
+    "rn": None,  # surprise: random words
 }
-WELCOME = ("👋 I cut sound into new rhythms, and video along with it.\n\n"
-           "Send me:\n• an audio file or voice note\n• a video\n• a YouTube or SoundCloud link\n\n"
-           "Then tap a style. That is all.\n\n/commands to steer it yourself · /help for limits")
-HELP = ("How it works\n1. Send audio, a voice note, a video, or a YouTube / SoundCloud link.\n"
-        "2. Tap a style, or type a command (/commands).\n"
-        "3. Under every result: try another style, or 🔁 again for a new take.\n\n"
-        "A video comes back as video; tap 🎧 to get sound only.\n\n"
-        "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
-        "Telegram lets me receive files up to 20 MB (links have no such limit). Two jobs per person, one at a time "
-        "for everybody.\n\nPrivacy: your files are deleted after each job and nothing is logged about you. "
-        "I remember your last source for an hour, in memory only.\nCode: github.com/genaforvena/grainneukeln")
-GUIDE = ("Type words after sending something (or as its caption). Mix and match; anything I do not "
-         "understand is skipped.\n\n"
-         "Easy words\nslow · fast · reverse · chop · glitch · hypnotic · grid · polyrhythm\n"
-         "Rhythm names: " + " · ".join(commands.PATTERNS[:12]) + " …\n\n"
-         "Everywhere\ns 0.8  speed of the whole mix\nss 0.9  speed of each grain\nl /2  shorter grains (l *2 longer, "
-         "l 300 = ms)\nrv 0.3  chance of playing backwards\nc 1,250;5000,15000  frequency bands\n\n"
-         "Grid (m q)\npat bembe · pat x..x..x.\nek 5 en 8  five hits in eight\nsw 66  swing · snap · nofill\n\n"
-         "Polyrhythm (m poly)\npr 5;4;3\n\nLibrary (m lib)\nsim calm · con jumpy · lk 8 groups\n\n"
-         "Repeat a result\nseed 42\n\nExamples\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast")
-
-
 class Refused(Exception):
-    """A message safe to show the user."""
+    """A message safe to show the user: a strings.TEXT key with its names, shown in the sender's language."""
+
+    def __init__(self, key, **names):
+        super().__init__(key)
+        self.key, self.names = key, names
+
+    def text(self, lang):
+        return strings.t(lang, self.key, **self.names)
 
 
 def run(cmd, timeout=600):
     p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
     if p.returncode:
-        raise Refused(f"{Path(str(cmd[0])).name} could not handle this one.")
+        raise Refused("tool_failed", tool=Path(str(cmd[0])).name)
     return p.stdout
 
 
@@ -67,10 +53,10 @@ def probe(path):
                           "format=duration,format_name:stream=codec_type,channels:stream_disposition=attached_pic",
                           "-of", "json", path], timeout=60))
     if not FORMATS & set(out.get("format", {}).get("format_name", "").split(",")):
-        raise Refused("I cannot read that file type. Audio or video files work.")
+        raise Refused("unknown_type")
     streams = out.get("streams", [])
     if not any(s["codec_type"] == "audio" for s in streams):
-        raise Refused("There is no sound in that one, and I work from the sound.")
+        raise Refused("no_sound")
     picture = any(s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic") for s in streams)
     channels = max([int(s.get("channels") or 0) for s in streams if s["codec_type"] == "audio"] or [0])
     return float(out["format"].get("duration", 0)), picture, channels
@@ -83,7 +69,7 @@ def find_link(text):
     parts = urllib.parse.urlsplit(m.group(0))
     host = (parts.hostname or "").lower()
     if parts.netloc.lower() != host or not any(host == h or host.endswith("." + h) for h in HOSTS):
-        raise Refused("I only open YouTube and SoundCloud links. Or send the file itself.")
+        raise Refused("only_links")
     return m.group(0)
 
 
@@ -105,7 +91,7 @@ def fetch_link(link, work, audio_only):
     run(cmd + ["--", link])
     got = [p for p in work.glob("src.*") if p.suffix != ".part"]
     if not got:
-        raise Refused("I could not take that link: longer than 25 minutes, live, private or a playlist?")
+        raise Refused("link_failed")
     return got[0]
 
 
@@ -113,10 +99,10 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
     """Return (result path, kind, words used, notes)."""
     duration, has_video, channels = probe(src)
     if duration > ACCEPT_SECONDS + 5:
-        raise Refused("That is longer than 25 minutes. Send something shorter.")
+        raise Refused("too_long")
     picture = want_video and has_video
     limit = VIDEO_SECONDS if picture else AUDIO_SECONDS
-    notes = [f"used the first {limit // 60} minutes"] if duration > limit + 1 else []
+    notes = [("used_first", {"minutes": limit // 60})] if duration > limit + 1 else []  # (strings key, names)
     wav = work / "in.wav"
     # gk's MP3 export is mono or stereo only (LAME), so a 5.1 or other multichannel source is mixed to stereo.
     downmix = ["-ac", "2"] if channels > 2 else []
@@ -124,7 +110,7 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
     if "seed" not in words:
         words = words + ["seed", str(random.randrange(1, 100000))]
     grains, outdir = work / "grains.txt", work / "out"
-    status("🎛 Mixing…")
+    status("mixing")
     # Forgive: if gk still refuses the line, keep only the style, and failing that rework it plainly.
     attempts = [words] + ([["m", mode, "seed", words[-1]]] if mode != "rw" else []) + [["seed", words[-1]]]
     for attempt in attempts:
@@ -135,12 +121,12 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
         if list(outdir.rglob("*.wav")):
             break
     else:
-        raise Refused("I could not make a mix from this one. Try another file.")
+        raise Refused("no_mix")
     if attempt != words:
-        notes.append("some of the command did not work here, so I simplified it")
+        notes.append(("simplified", {}))
     mix = sorted(outdir.rglob("*.wav"))[0]
     if picture:
-        status("🎬 Cutting the video…")
+        status("cutting_video")
         try:
             grid = attempt[:1] == ["m"] and attempt[1] != "rw"  # the log's columns depend on the style
             read_log = video.timeline_from_edits if grid else video.timeline_from_grains
@@ -149,9 +135,9 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
             video.render(src, timeline, total, mix, probe_length(mix), out, work, limit, run, SAFE_IN)
             if out.stat().st_size <= OUT_LIMIT:
                 return out, "video", attempt, notes
-            notes.append("the video was too big for Telegram, so here is the sound")
+            notes.append(("video_too_big", {}))
         except (Refused, ValueError, OSError):
-            notes.append("the video did not work, so here is the sound")
+            notes.append(("video_failed", {}))
     out = work / ("mix.ogg" if as_voice else "mix.mp3")
     codec = ["-c:a", "libopus", "-b:a", "96k"] if as_voice else ["-c:a", "libmp3lame", "-b:a", "192k"]
     run(["ffmpeg", "-v", "error", "-y", "-i", mix, *codec, out])
@@ -162,9 +148,10 @@ def probe_length(path):
     return float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]).strip())
 
 
-def style_name(words):
+def style_name(words, lang):
     plain = [w for i, w in enumerate(words) if w != "seed" and (i == 0 or words[i - 1] != "seed")]
-    return next((label for label, w in STYLES.values() if w == plain), "🎚 Your command")
+    return next((strings.t(lang, "style_" + k) for k, w in STYLES.items() if w is not None and w == plain),
+                strings.t(lang, "style_own"))
 
 
 def surprise():
@@ -180,12 +167,14 @@ def surprise():
     return words + (["s", random.choice(["0.85", "1.15"])] if random.random() < 0.3 else [])
 
 
-def keyboard(result_kind=None):
+def keyboard(lang, result_kind=None):
     ids = list(STYLES)
-    rows = [[{"text": STYLES[i][0], "callback_data": i} for i in ids[n:n + 2]] for n in range(0, len(ids), 2)]
+    rows = [[{"text": strings.t(lang, "style_" + i), "callback_data": i} for i in ids[n:n + 2]]
+            for n in range(0, len(ids), 2)]
     if result_kind:
-        rows.insert(0, [{"text": "🔁 Again, new take", "callback_data": "ag"}])
-    rows.append([{"text": "🎧 Sound only", "callback_data": "au"}, {"text": "📖 Commands", "callback_data": "cm"}])
+        rows.insert(0, [{"text": strings.t(lang, "btn_again"), "callback_data": "ag"}])
+    rows.append([{"text": strings.t(lang, "btn_sound"), "callback_data": "au"},
+                 {"text": strings.t(lang, "btn_commands"), "callback_data": "cm"}])
     return json.dumps({"inline_keyboard": rows})
 
 
@@ -208,7 +197,7 @@ class Bot:
         p = subprocess.run(cmd, input=url, capture_output=True, text=True)
         reply = json.loads(p.stdout or "{}")
         if not reply.get("ok"):
-            raise Refused(f"Telegram {method}: {reply.get('description') or 'no answer'}")
+            raise Refused("telegram_error", method=method, description=reply.get("description") or "no answer")
         return reply["result"]
 
     def say(self, chat, text, reply_to=None, markup=None):
@@ -228,14 +217,14 @@ class Bot:
 
     def fetch_file(self, meta, work):
         if meta.get("file_size", 0) > IN_LIMIT:
-            raise Refused("Telegram only lets me receive files up to 20 MB. Trim it, or send a link.")
+            raise Refused("file_too_big")
         path = self.api("getFile", {"file_id": meta["file_id"]})["file_path"]
         dest = work / "src.bin"
         url = f'url = "https://api.telegram.org/file/bot{self.token}/{path}"\n'
         p = subprocess.run(["curl", "-sSf", "--max-time", "300", "-o", str(dest), "-K", "-"],
                            input=url, capture_output=True, text=True)
         if p.returncode:
-            raise Refused("I could not fetch the file from Telegram. Please send it again.")
+            raise Refused("fetch_failed")
         return dest
 
     @staticmethod
@@ -256,15 +245,17 @@ class Bot:
         if chat.get("type") != "private":
             return
         chat = chat["id"]
+        lang = strings.lang_of(msg.get("from"))
         text = msg.get("text") or msg.get("caption") or ""
         if text.startswith("/"):
             name = text.split()[0].split("@")[0].lower()
             if name in ("/commands", "/command"):
-                self.say(chat, GUIDE)
+                self.say(chat, self.guide(lang))
             elif name == "/styles" and self.remembered(chat):
-                self.say(chat, "Pick a style:", reply_to=self.remembered(chat)["message_id"], markup=keyboard())
+                self.say(chat, strings.t(lang, "pick_style"), reply_to=self.remembered(chat)["message_id"],
+                         markup=keyboard(lang))
             elif name != "/amc":
-                self.say(chat, HELP if name == "/help" else WELCOME)
+                self.say(chat, strings.t(lang, "help" if name == "/help" else "welcome"))
             if name != "/amc":
                 return
         kind, link = self.source_of(msg)
@@ -273,20 +264,19 @@ class Bot:
             with self.lock:
                 self.last[chat] = (time.time(), msg)
             if words or "amc" in text.lower().split():
-                self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped)
+                self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped, lang)
             else:
-                self.say(chat, "Got it. Pick a style, or just type a command:", reply_to=msg["message_id"],
-                         markup=keyboard())
+                self.say(chat, strings.t(lang, "got_it_pick"), reply_to=msg["message_id"], markup=keyboard(lang))
             return
         replied = msg.get("reply_to_message")
         source = replied if replied and any(self.source_of(replied)) else self.remembered(chat)
         if words or wants_audio_only(text):
             if source:
-                self.enqueue(chat, source, words, mode, wants_audio_only(text), dropped)
+                self.enqueue(chat, source, words, mode, wants_audio_only(text), dropped, lang)
             else:
-                self.say(chat, "Nice command. Now send me the audio, video or link to use it on.")
+                self.say(chat, strings.t(lang, "nice_command"))
         else:
-            self.say(chat, "I did not understand that. Send audio, video or a link, or see /commands.")
+            self.say(chat, strings.t(lang, "not_understood"))
 
     def on_button(self, press):
         self.quietly("answerCallbackQuery", {"callback_query_id": press["id"]})
@@ -295,12 +285,13 @@ class Bot:
         if chat.get("type") != "private":
             return
         chat = chat["id"]
+        lang = strings.lang_of(press.get("from"))
         if data == "cm":
-            self.say(chat, GUIDE)
+            self.say(chat, self.guide(lang))
             return
         source = shown.get("reply_to_message") or self.remembered(chat)
         if not source:
-            self.say(chat, "I no longer have that one. Please send it again.")
+            self.say(chat, strings.t(lang, "no_longer_have"))
             return
         said = re.search(r"amc (.*)", shown.get("caption") or "")
         said = said.group(1) if said else ""
@@ -316,55 +307,58 @@ class Bot:
         elif data == "rn":
             words, _, mode = commands.read(" ".join(surprise()))
         elif data in STYLES:
-            words, _, mode = commands.read(" ".join(STYLES[data][1]))
+            words, _, mode = commands.read(" ".join(STYLES[data]))
         else:
             return
-        self.enqueue(chat, source, words, mode, audio_only, [])
+        self.enqueue(chat, source, words, mode, audio_only, [], lang)
 
-    def enqueue(self, chat, msg, words, mode, audio_only, dropped):
+    def guide(self, lang):
+        return strings.t(lang, "guide", patterns=" · ".join(commands.PATTERNS[:12]))
+
+    def enqueue(self, chat, msg, words, mode, audio_only, dropped, lang):
         with self.lock:
             mine, total = self.waiting.get(chat, 0), sum(self.waiting.values())
             accepted = mine < PER_CHAT_MAX and total < QUEUE_MAX
             if accepted:
                 self.waiting[chat] = mine + 1
         if not accepted:
-            self.say(chat, "You already have two in the queue. One moment." if mine >= PER_CHAT_MAX
-                     else "I am very busy right now. Please try again in a few minutes.")
+            self.say(chat, strings.t(lang, "queue_two" if mine >= PER_CHAT_MAX else "queue_busy"))
             return
-        note = f"\nSkipping what I do not know: {' '.join(dropped)[:200]} (/commands)" if dropped else ""
-        waiting = f"⏳ In the queue, {total} ahead of you." if total else "⏳ Starting…"
+        note = strings.t(lang, "skipped", words=" ".join(dropped)[:200]) if dropped else ""
+        waiting = (strings.t(lang, "in_queue", ahead=total) if total else strings.t(lang, "starting"))
         status = self.say(chat, waiting + note)["message_id"]
-        self.jobs.put((chat, msg, words, mode, audio_only, dropped, status))
+        self.jobs.put((chat, msg, words, mode, audio_only, dropped, status, lang))
 
-    def work(self, chat, msg, words, mode, audio_only, dropped, status_id):
-        def status(text):
-            self.quietly("editMessageText", {"chat_id": chat, "message_id": status_id, "text": text})
+    def work(self, chat, msg, words, mode, audio_only, dropped, status_id, lang):
+        def status(key):  # a strings.TEXT key: the job's progress line, in the sender's language
+            self.quietly("editMessageText", {"chat_id": chat, "message_id": status_id,
+                                             "text": strings.t(lang, key)})
 
         kind, link = self.source_of(msg)
         with tempfile.TemporaryDirectory(prefix="gkbot-") as tmp:
             work = Path(tmp)
-            status("⬇️ Getting your file…" if kind else "⬇️ Downloading the link…")
+            status("getting_file" if kind else "downloading_link")
             src = self.fetch_file(msg[kind], work) if kind else fetch_link(link, work, audio_only)
             out, as_kind, used, notes = make_mix(src, words, mode, not audio_only, kind == "voice", work, status)
             if out.stat().st_size > OUT_LIMIT:
-                raise Refused("The result is bigger than Telegram allows. Try a shorter source.")
-            caption = f"{style_name(used)}\namc {' '.join(used)}"
+                raise Refused("too_big_result")
+            caption = f"{style_name(used, lang)}\namc {' '.join(used)}"
             if dropped:
-                notes.append("skipped: " + " ".join(dropped)[:150])
+                notes.append(("skipped_short", {"words": " ".join(dropped)[:150]}))
             if notes:
-                caption += "\n(" + "; ".join(notes) + ")"
-            status("⬆️ Sending…")
+                caption += "\n(" + "; ".join(strings.t(lang, key, **names) for key, names in notes) + ")"
+            status("sending")
             self.api("send" + as_kind.capitalize(),
                      {"chat_id": chat, "caption": caption[:1000], "reply_to_message_id": msg["message_id"],
-                      "allow_sending_without_reply": "true", "reply_markup": keyboard(as_kind)},
+                      "allow_sending_without_reply": "true", "reply_markup": keyboard(lang, as_kind)},
                      (as_kind, out), timeout=600)
         self.quietly("deleteMessage", {"chat_id": chat, "message_id": status_id})
 
-    def report(self, chat, error):
+    def report(self, chat, error, lang="en"):
         print(f"job error: {type(error).__name__}", file=sys.stderr, flush=True)  # no user content in logs
         if chat:
-            self.quietly("sendMessage", {"chat_id": chat, "text": "😕 " + (str(error) if isinstance(error, Refused)
-                         else "That one failed. Try another file or style.")})
+            text = error.text(lang) if isinstance(error, Refused) else strings.t(lang, "failed")
+            self.quietly("sendMessage", {"chat_id": chat, "text": "😕 " + text})
 
     def worker(self):
         while True:
@@ -372,7 +366,7 @@ class Bot:
             try:
                 self.work(*job)
             except Exception as e:  # one bad job must not stop the bot
-                self.report(job[0], e)
+                self.report(job[0], e, job[7])
             finally:
                 with self.lock:
                     self.waiting[job[0]] -= 1
@@ -380,15 +374,14 @@ class Bot:
                         del self.waiting[job[0]]
 
     def introduce(self):
-        menu = [("start", "what I do"), ("styles", "styles for your last file"), ("commands", "steer it yourself"),
-                ("help", "limits and privacy")]
-        self.quietly("setMyCommands", {"commands": json.dumps([{"command": c, "description": d} for c, d in menu])})
-        self.quietly("setMyShortDescription", {"short_description":
-                     "Cuts your audio or video into new rhythms. Send a file or a YouTube / SoundCloud link."})
-        self.quietly("setMyDescription", {"description":
-                     "I cut sound into new rhythms, and video along with it.\n\nSend me audio, a voice note, a video, "
-                     "or a YouTube / SoundCloud link, then tap a style. Or type commands like: bembe slow, "
-                     "chop reverse.\n\nFree, open source, and nothing you send is kept."})
+        """Bot profile and command menu, once per start: English by default, Russian for ru-language clients."""
+        for lang, code in (("en", None), ("ru", "ru")):
+            menu = [(c, strings.t(lang, "menu_" + c)) for c in ("start", "styles", "commands", "help")]
+            extra = {"language_code": code} if code else {}
+            self.quietly("setMyCommands", {"commands": json.dumps([{"command": c, "description": d} for c, d in menu]),
+                                           **extra})
+            self.quietly("setMyShortDescription", {"short_description": strings.t(lang, "short_description"), **extra})
+            self.quietly("setMyDescription", {"description": strings.t(lang, "description"), **extra})
 
     def serve(self):
         self.introduce()
@@ -400,7 +393,7 @@ class Bot:
                                                   "allowed_updates": '["message","callback_query"]'}, timeout=70)
             except (Refused, json.JSONDecodeError) as e:
                 # Only the Telegram error description (no user content), capped.
-                detail = str(e)[:200] if isinstance(e, Refused) else ""
+                detail = str(e.names.get("description", ""))[:200] if isinstance(e, Refused) else ""
                 print(f"poll error: {type(e).__name__} {detail}".rstrip(), file=sys.stderr, flush=True)
                 time.sleep(10)
                 continue
@@ -414,7 +407,8 @@ class Bot:
                         self.on_message(msg)
                 except Exception as e:
                     source = (press or {}).get("message") or msg or {}
-                    self.report(source.get("chat", {}).get("id"), e)
+                    who = press.get("from") if press else (msg or {}).get("from")
+                    self.report(source.get("chat", {}).get("id"), e, strings.lang_of(who))
 
 
 if __name__ == "__main__":

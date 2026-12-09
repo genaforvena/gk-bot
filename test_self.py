@@ -4,7 +4,9 @@ Run: python3 -m unittest test_self
 """
 import unittest
 
+import bot
 import commands
+import strings
 import video
 
 
@@ -72,3 +74,45 @@ class TimelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LanguageTests(unittest.TestCase):
+    """Every sentence has an English and a Russian text; the language follows the sender's language_code."""
+
+    def test_sender_language(self):
+        self.assertEqual(strings.lang_of({"language_code": "ru"}), "ru")
+        self.assertEqual(strings.lang_of({"language_code": "ru-RU"}), "ru")
+        self.assertEqual(strings.lang_of({"language_code": "en"}), "en")
+        self.assertEqual(strings.lang_of({}), "en")
+        self.assertEqual(strings.lang_of(None), "en")
+
+    def test_every_key_has_both_texts(self):
+        for key, (english, russian) in strings.TEXT.items():
+            self.assertTrue(english.strip(), key)
+            self.assertTrue(russian.strip(), key)
+
+    def test_russian_is_used_only_for_russian(self):
+        self.assertEqual(strings.t("en", "failed"), "That one failed. Try another file or style.")
+        self.assertIn("Не получилось", strings.t("ru", "failed"))
+
+    def test_names_are_filled_in_both_languages(self):
+        self.assertIn("ahead", strings.t("en", "in_queue", ahead=3))
+        self.assertIn("3", strings.t("ru", "in_queue", ahead=3))
+        self.assertIn("Telegram sendAudio: no", strings.t("en", "telegram_error", method="sendAudio", description="no"))
+
+    def test_every_key_the_bot_uses_exists(self):
+        import re
+        from pathlib import Path
+        source = (Path(__file__).parent / "bot.py").read_text()
+        used = set(re.findall(r'Refused\("(\w+)"', source)) | set(re.findall(r'status\("(\w+)"\)', source))
+        used |= set(re.findall(r'self\.say\(chat, strings\.t\(lang, "(\w+)"', source))
+        used |= set(re.findall(r'strings\.t\(lang, "(\w+)"', source))
+        self.assertTrue(used)
+        used = {k for k in used if not k.endswith("_")}  # "menu_" and "style_" are built from a suffix; tested below
+        self.assertEqual(sorted(k for k in used if k not in strings.TEXT), [])
+
+    def test_style_labels_exist_for_every_button(self):
+        for key in bot.STYLES:
+            self.assertIn("style_" + key, strings.TEXT)
+        for key in ("start", "styles", "commands", "help"):
+            self.assertIn("menu_" + key, strings.TEXT)

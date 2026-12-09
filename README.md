@@ -9,6 +9,7 @@ Public Telegram bot around `gk`. Local only: not part of the CC0 repository (it 
   the picture frame by frame from `gk --dump-grains`. `art.py` draws avatar.jpg and card.jpg.
 - Isolation: `sandbox.sh` (bwrap). systemd's ProtectHome/PrivateTmp do nothing in user units here; do not
   replace the sandbox with them, and check `./sandbox.sh ls /home` fails after any change.
+- Languages: every sentence is in `strings.py`, English and Russian (one table, `t(lang, key)`). The language is the sender's Telegram `language_code` (Russian when it starts with `ru`, English otherwise), read per message and never stored. Add a sentence by adding both texts; `python3 -m unittest test_self` checks that every key the bot uses exists in both.
 - Test without Telegram: `./sandbox.sh python3 /app/bot.py --local "https://youtu.be/jNQXAC9IVRw amc seed 7" /tmp/o`
 - `gk` is a release build of the grainneukeln repo (master 4025644, 2026-12-09): grid modes and
   `m lib rv` need its grain log, and it decodes WAVs with odd-sized chunks;
