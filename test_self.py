@@ -1,0 +1,74 @@
+"""Self-test for the forgiving command reader and the video timelines. Pure: no ffmpeg, no network.
+
+Run: python3 -m unittest test_self
+"""
+import unittest
+
+import commands
+import video
+
+
+class ReadTests(unittest.TestCase):
+    def test_nothing_said(self):
+        self.assertEqual(commands.read(""), ([], [], "rw"))
+
+    def test_plain_words_map_to_amc_keys(self):
+        self.assertEqual(commands.read("chop reverse"), (["l", "/2", "rv", "0.5"], [], "rw"))
+
+    def test_pattern_word_picks_quantized_grid_and_keeps_speed(self):
+        self.assertEqual(commands.read("bembe slow"), (["m", "q", "pat", "bembe", "s", "0.8"], [], "q"))
+
+    def test_unknown_key_is_dropped_and_said(self):
+        out, dropped, mode = commands.read("src2 seed 7 rv 9")
+        self.assertEqual(dropped, ["src2"])
+        self.assertEqual(out, ["seed", "7", "rv", "1"])  # rv clamped to 1, seed kept
+        self.assertEqual(mode, "rw")
+
+    def test_edit_count_never_exceeds_grain_count(self):
+        out, _, mode = commands.read("ek 9 en 4")
+        self.assertEqual(out, ["m", "q", "ek", "4", "en", "4"])
+        self.assertEqual(mode, "q")
+
+    def test_long_length_is_clamped_not_dropped(self):
+        out, dropped, _ = commands.read("l 5000")
+        self.assertEqual((out, dropped), (["l", "5000"], []))
+
+    def test_overlong_length_number_is_dropped(self):
+        self.assertEqual(commands.read("l 999999")[1], ["l", "999999"])  # the value is dropped too, not read as a key
+
+    def test_number_rejects_nan_and_infinity(self):
+        self.assertIsNone(commands.number("nan", 0, 1, False))
+        self.assertIsNone(commands.number("inf", 0, 1, False))
+        self.assertIsNone(commands.number("abc", 0, 1, False))
+        self.assertEqual(commands.number("9", 0, 1, False), "1")
+
+    def test_mode_word_is_honoured(self):
+        self.assertEqual(commands.read("m poly pr 1@120")[2], "poly")
+
+
+class TimelineTests(unittest.TestCase):
+    def test_grain_log_plays_windows_back_to_back(self):
+        out, total = video.timeline_from_grains("0 100 50\n1 300 40\n")
+        self.assertEqual(out, [(0, 100, 50, False), (50, 300, 40, False)])
+        self.assertEqual(total, 90)
+
+    def test_grain_log_orders_by_window(self):
+        out, _ = video.timeline_from_grains("1 300 40\n0 100 50\n")
+        self.assertEqual([o[1] for o in out], [100, 300])
+
+    def test_edit_list_marks_reversed_cuts(self):
+        out, total = video.timeline_from_edits("0 0 0\n100 500 1\n200 900 0\n")
+        self.assertEqual(out, [(0, 0, 100, False), (100, 500, 100, True), (200, 900, 100, False)])
+        self.assertEqual(total, 300)
+
+    def test_close_layered_hits_share_one_cut(self):
+        out, total = video.timeline_from_edits("0 0 0\n10 50 0\n200 900 0\n")
+        self.assertEqual(out, [(0, 0, 200, False), (200, 900, 200, False)])
+        self.assertEqual(total, 400)
+
+    def test_empty_edit_list(self):
+        self.assertEqual(video.timeline_from_edits(""), ([], 0))
+
+
+if __name__ == "__main__":
+    unittest.main()
