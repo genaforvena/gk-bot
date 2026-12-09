@@ -64,7 +64,7 @@ def run(cmd, timeout=600):
 
 def probe(path):
     out = json.loads(run(["ffprobe", "-v", "error", *SAFE_IN, "-show_entries",
-                          "format=duration,format_name:stream=codec_type:stream_disposition=attached_pic",
+                          "format=duration,format_name:stream=codec_type,channels:stream_disposition=attached_pic",
                           "-of", "json", path], timeout=60))
     if not FORMATS & set(out.get("format", {}).get("format_name", "").split(",")):
         raise Refused("I cannot read that file type. Audio or video files work.")
@@ -72,7 +72,8 @@ def probe(path):
     if not any(s["codec_type"] == "audio" for s in streams):
         raise Refused("There is no sound in that one, and I work from the sound.")
     picture = any(s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic") for s in streams)
-    return float(out["format"].get("duration", 0)), picture
+    channels = max([int(s.get("channels") or 0) for s in streams if s["codec_type"] == "audio"] or [0])
+    return float(out["format"].get("duration", 0)), picture, channels
 
 
 def find_link(text):
@@ -110,14 +111,16 @@ def fetch_link(link, work, audio_only):
 
 def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None):
     """Return (result path, kind, words used, notes)."""
-    duration, has_video = probe(src)
+    duration, has_video, channels = probe(src)
     if duration > ACCEPT_SECONDS + 5:
         raise Refused("That is longer than 25 minutes. Send something shorter.")
     picture = want_video and has_video
     limit = VIDEO_SECONDS if picture else AUDIO_SECONDS
     notes = [f"used the first {limit // 60} minutes"] if duration > limit + 1 else []
     wav = work / "in.wav"
-    run(["ffmpeg", "-v", "error", "-y", *SAFE_IN, "-i", src, "-vn", "-t", limit, "-ar", "44100", wav])
+    # gk's MP3 export is mono or stereo only (LAME), so a 5.1 or other multichannel source is mixed to stereo.
+    downmix = ["-ac", "2"] if channels > 2 else []
+    run(["ffmpeg", "-v", "error", "-y", *SAFE_IN, "-i", src, "-vn", "-t", limit, "-ar", "44100", *downmix, wav])
     if "seed" not in words:
         words = words + ["seed", str(random.randrange(1, 100000))]
     grains, outdir = work / "grains.txt", work / "out"
