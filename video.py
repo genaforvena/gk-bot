@@ -35,6 +35,22 @@ def timeline_from_edits(text):
     return out, rows[-1][0] + last if rows else 0
 
 
+TARGET_BYTES = 40_000_000  # video with its sound: well under Telegram's 50 MB (bot.OUT_LIMIT is 49 MB)
+AUDIO_KBPS = 160
+
+
+def video_maxrate_k(seconds):
+    """The x264 maxrate in kbit/s that keeps `seconds` of video (at this maxrate) plus its AAC sound under TARGET_BYTES.
+
+    Short clips keep the 1100 kbit/s ceiling; a 5-minute worst case (high motion) gets about 900 kbit/s, so the file
+    is about 40 MB instead of about 47.7 MB. Never below 300 kbit/s.
+    """
+    if seconds <= 0:
+        return 1100
+    kbps = (TARGET_BYTES * 8 / seconds - AUDIO_KBPS * 1000) / 1000
+    return int(max(300, min(1100, kbps)))
+
+
 def render(src, timeline, total_ms, mix, mix_seconds, out, work, max_seconds, run, safe_in):
     frames = work / "frames"
     frames.mkdir()
@@ -44,10 +60,11 @@ def render(src, timeline, total_ms, mix, mix_seconds, out, work, max_seconds, ru
     if not count or not timeline or total_ms <= 0:
         raise ValueError("no picture to cut")
     stretch = mix_seconds * 1000 / total_ms  # whole-mix speed (s, ss) changes the clock
+    maxrate = video_maxrate_k(mix_seconds)
     cmd = ["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-",
            "-i", str(mix), "-map", "0:v", "-map", "1:a", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-maxrate", "1100k", "-bufsize", "2200k",
-           "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest", str(out)]
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-maxrate", f"{maxrate}k", "-bufsize", f"{2 * maxrate}k",
+           "-c:a", "aac", "-b:a", f"{AUDIO_KBPS}k", "-movflags", "+faststart", "-shortest", str(out)]
     encoder = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     at = 0
     try:

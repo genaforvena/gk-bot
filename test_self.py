@@ -116,3 +116,20 @@ class LanguageTests(unittest.TestCase):
             self.assertIn("style_" + key, strings.TEXT)
         for key in ("start", "styles", "commands", "help"):
             self.assertIn("menu_" + key, strings.TEXT)
+
+
+class VideoBitrateTests(unittest.TestCase):
+    """The video's maxrate keeps a worst-case 5-minute result under the 49 MB output limit."""
+
+    def test_short_clips_keep_the_ceiling(self):
+        self.assertEqual(video.video_maxrate_k(60), 1100)
+        self.assertEqual(video.video_maxrate_k(0), 1100)
+
+    def test_five_minutes_worst_case_is_under_40_mb(self):
+        k = video.video_maxrate_k(300)
+        self.assertTrue(850 <= k <= 950, k)
+        worst_bytes = (k + video.AUDIO_KBPS) * 1000 / 8 * 300  # maxrate is a ceiling: this is the worst case
+        self.assertLess(worst_bytes, 41_000_000)
+
+    def test_never_below_the_floor(self):
+        self.assertEqual(video.video_maxrate_k(10_000), 300)
