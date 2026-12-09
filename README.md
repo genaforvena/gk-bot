@@ -10,5 +10,6 @@ Public Telegram bot around `gk`. Local only: not part of the CC0 repository (it 
 - Isolation: `sandbox.sh` (bwrap). systemd's ProtectHome/PrivateTmp do nothing in user units here; do not
   replace the sandbox with them, and check `./sandbox.sh ls /home` fails after any change.
 - Test without Telegram: `./sandbox.sh python3 /app/bot.py --local "https://youtu.be/jNQXAC9IVRw amc seed 7" /tmp/o`
-- `gk` is a release build of the grainneukeln repo at a57216f or later (grid modes need its grain log);
+- `gk` is a release build of the grainneukeln repo (rust-rc4-11-g083b726, 2026-12-09): grid modes and
+  `m lib rv` need its grain log;
   `gk.rc4.bak` is the previous binary.
