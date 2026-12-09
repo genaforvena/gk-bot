@@ -396,7 +396,9 @@ class Bot:
                 updates = self.api("getUpdates", {"offset": offset, "timeout": 50,
                                                   "allowed_updates": '["message","callback_query"]'}, timeout=70)
             except (Refused, json.JSONDecodeError) as e:
-                print(f"poll error: {type(e).__name__}", file=sys.stderr, flush=True)
+                # Only the Telegram error description (no user content), capped.
+                detail = str(e)[:200] if isinstance(e, Refused) else ""
+                print(f"poll error: {type(e).__name__} {detail}".rstrip(), file=sys.stderr, flush=True)
                 time.sleep(10)
                 continue
             for u in updates:
