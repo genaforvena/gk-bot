@@ -12,9 +12,9 @@ Public Telegram bot around `gk`. Local only: not part of the CC0 repository (it 
 - Languages: every sentence is in `strings.py`, English and Russian (one table, `t(lang, key)`). The language is the sender's Telegram `language_code` (Russian when it starts with `ru`, English otherwise), read per message and never stored. Add a sentence by adding both texts; `python3 -m unittest test_self` checks that every key the bot uses exists in both.
 - Video size: the x264 maxrate is sized to the length (`video.video_maxrate_k`): 1100 kbit/s for short clips, about 900 kbit/s for 5 minutes, so the worst case stays near 40 MB under Telegram's 50 MB. Measured 2026-12-09: a 300 s high-motion test clip (640x480, 24 fps, white-noise picture and sound) with these x264 settings encodes to 39,976,653 bytes in about 34 s. A video still over OUT_LIMIT comes back as sound, with a note.
 - Test without Telegram: `./sandbox.sh python3 /app/bot.py --local "https://youtu.be/jNQXAC9IVRw amc seed 7" /tmp/o`
-- `gk` is a release build of the grainneukeln repo (master 4025644, 2026-12-09): grid modes and
-  `m lib rv` need its grain log, and it decodes WAVs with odd-sized chunks;
-  `gk.1f54546.bak` is the previous binary.
+- `gk` is a release build of the grainneukeln repo (master b7ebe98, built 2026-12-10 with a clean tree):
+  grid modes and `m lib rv` need its grain log (`m lib rv` logs the real reverse draws), and it decodes WAVs
+  with odd-sized chunks; `gk.4025644.bak` is the previous binary.
 - Sources with more than 2 channels are downmixed to stereo by ffmpeg before gk: gk's MP3 export is mono or
   stereo only, so a 5.1 file would otherwise fail every job.
 - Cost of slowed inputs (measured on the 1f54546 build, a 10-minute 16-bit WAV): `s 0.25` takes about 90 s
