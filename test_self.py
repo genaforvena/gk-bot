@@ -110,9 +110,31 @@ class RecipeMenuTests(unittest.TestCase):
         rows = json.loads(markup)["inline_keyboard"]
         self.assertEqual(rows[0][0]["callback_data"], "recipe:tresillo")
         self.assertTrue(rows[0][0]["text"].endswith(bot.RECIPES["tresillo"]))
-        self.assertEqual(rows[-1][0]["callback_data"], "styles")
+        self.assertEqual(rows[-1][0]["callback_data"], "more:tresillo,sparse")
+        self.assertEqual(rows[-1][0]["text"], "More GK ideas")
         self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
         self.bot.enqueue.assert_not_called()
+
+    def test_more_ideas_keeps_the_source_and_skips_recipes_just_shown(self):
+        self.bot.on_message({**self.source, "message_id": 43})
+        self.press("more:tresillo,sparse", reply_to_message=self.source)
+        first = json.loads(self.bot.say.call_args.kwargs["markup"])["inline_keyboard"]
+        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
+        self.press(first[-1][0]["callback_data"], reply_to_message=self.source)
+        second = json.loads(self.bot.say.call_args.kwargs["markup"])["inline_keyboard"]
+        first_ids = {row[0]["callback_data"] for row in first[:-1]}
+        second_ids = {row[0]["callback_data"] for row in second[:-1]}
+        self.assertEqual(len(first_ids), 3)
+        self.assertEqual(len(second_ids), 3)
+        self.assertFalse(first_ids & second_ids)
+        self.assertFalse(second_ids & {"recipe:tresillo", "recipe:sparse"})
+        self.bot.enqueue.assert_not_called()
+
+    def test_old_all_styles_button_opens_more_ideas(self):
+        self.press("styles", reply_to_message=self.source)
+        rows = json.loads(self.bot.say.call_args.kwargs["markup"])["inline_keyboard"]
+        self.assertTrue(all(row[0]["callback_data"].startswith("recipe:") for row in rows[:-1]))
+        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
 
     def test_recipe_targets_its_original_source_after_new_upload(self):
         self.bot.on_message({**self.source, "message_id": 43})

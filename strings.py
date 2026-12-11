@@ -21,7 +21,7 @@ TEXT = {
         "How it works\n1. Send audio, a voice note, a video, or a YouTube / SoundCloud link.\n"
         "2. Tap a suggested GK command. The result shows the script, which you can copy and change. For example:\n"
         "   gk: grid 2 | pick random | backwards 0.2  or  slice 250 | euclid 3 8 | stretch 0.5\n"
-        "3. Under a script result, try a small edit when offered, or tap 🔁 for another take. All styles opens the presets.\n\n"
+        "3. Try a small edit under a script result, or tap 🔁 for another take. More GK ideas offers other scripts to try.\n\n"
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
         "I can receive files up to @MB@ MB (links have no such limit). Two jobs per person, one at a time "
@@ -30,7 +30,7 @@ TEXT = {
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
         "2. Нажмите предложенную команду GK. Скрипт из подписи к результату можно скопировать и изменить. Например:\n"
         "   gk: grid 2 | pick random | backwards 0.2  или  slice 250 | euclid 3 8 | stretch 0.5\n"
-        "3. Под результатом работы скрипта можно попробовать предложенное изменение или нажать 🔁 для новой версии. «Все стили» открывает готовые варианты.\n\n"
+        "3. Под результатом работы скрипта можно попробовать предложенное изменение или нажать 🔁 для новой версии. «Ещё идеи GK» покажет другие скрипты.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "
         "Я принимаю файлы до @MB@ МБ (ссылки без такого ограничения). Две задачи на человека, "
@@ -64,6 +64,7 @@ TEXT = {
     "pick_style": ("Pick a style:", "Выберите стиль:"),
     "got_it_pick": ("Try a GK command on this source. You can copy the script from the result and change it.",
                     "Попробуйте команду GK на этом источнике. Скрипт из подписи к результату можно скопировать и изменить."),
+    "more_ideas": ("A few more scripts to try on this source.", "Ещё несколько скриптов для этого источника."),
     "nice_command": ("Nice command. Now send me the audio, video or link to use it on.",
                      "Хорошая команда. Теперь пришлите аудио, видео или ссылку, к которым её применить."),
     "not_understood": ("I did not understand that. Send audio, video or a link, or see /commands.",
@@ -116,13 +117,19 @@ TEXT = {
     "btn_again": ("🔁 Again, new take", "🔁 Ещё раз, новая версия"),
     "btn_sound": ("🎧 Sound only", "🎧 Только звук"),
     "btn_commands": ("📖 Commands", "📖 Команды"),
-    "btn_styles": ("All styles", "Все стили"),
+    "btn_more": ("More GK ideas", "Ещё идеи GK"),
     "recipe_pulse": ("Pulse · {script}", "Пульс · {script}"),
     "recipe_slow": ("Slower pulse · {script}", "Медленный пульс · {script}"),
     "recipe_cuts": ("Shuffle cuts · {script}", "Перемешать фрагменты · {script}"),
     "recipe_reverse": ("Reverse some cuts · {script}", "Часть фрагментов назад · {script}"),
     "recipe_tresillo": ("Tresillo · {script}", "Тресильо · {script}"),
     "recipe_sparse": ("Sparse cuts · {script}", "Редкие фрагменты · {script}"),
+    "recipe_pattern": ("Draw a rhythm · {script}", "Нарисовать ритм · {script}"),
+    "recipe_rotate": ("Shift the rhythm · {script}", "Сдвинуть ритм · {script}"),
+    "recipe_poly": ("4 against 3 · {script}", "4 против 3 · {script}"),
+    "recipe_mirror": ("Mirror the rhythm · {script}", "Отразить ритм · {script}"),
+    "recipe_speed": ("Slow the grains · {script}", "Замедлить зёрна · {script}"),
+    "recipe_layer": ("Layer two rhythms · {script}", "Наложить два ритма · {script}"),
     "edit_backwards": ("Reverse some cuts · {statement}", "Часть фрагментов назад · {statement}"),
     "edit_stretch": ("Slow the rhythm · {statement}", "Замедлить ритм · {statement}"),
     "style_rw": ("🔀 Rework", "🔀 Переделка"),
@@ -144,7 +151,7 @@ TEXT = {
                     "или ссылку YouTube / SoundCloud, затем нажмите предложенную команду GK. Скопируйте скрипт "
                     "из подписи к результату и попробуйте изменить его.\n\nБесплатно, с открытым кодом. Предложить идею команде GK можно через /suggest."),
     "menu_start": ("what I do", "что я делаю"),
-    "menu_styles": ("styles for your last file", "стили для последнего файла"),
+    "menu_styles": ("classic presets for your last source", "классические пресеты для последнего источника"),
     "menu_commands": ("steer it yourself", "управлять самому"),
     "suggest_prompt": ("Send /suggest followed by your idea. The GK team can read it for up to 30 days. "
                        "Please leave out personal information. Limit: {limit} characters.",

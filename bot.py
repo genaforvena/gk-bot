@@ -40,6 +40,12 @@ RECIPES = {
     "reverse": "slice 180 | euclid 3 8 | backwards 0.5",
     "tresillo": "slice /2 | pat tresillo",
     "sparse": "slice /2 | grid 4 | pick random",
+    "pattern": "slice 160 | pat x.xx.x..",
+    "rotate": "slice 200 | pat tresillo rot 1",
+    "poly": "slice 180 | poly 4 against 3",
+    "mirror": "slice 180 | pat tresillo | mirror",
+    "speed": "slice 240 | pat x... cyc 2 | speed 0.75",
+    "layer": 'slice 160 | euclid 3 8 | mix "pat tresillo"',
 }
 SCRIPT_EDITS = {"backwards": "backwards 0.25", "stretch": "stretch 0.8"}
 
@@ -244,11 +250,13 @@ def recipe_keyboard(lang, recipes, result_kind=None, used_script=None):
         if edit:
             operator, statement = edit
             rows.append([button("edit_" + operator, "edit:" + operator, statement=statement)])
+    shown = []
     for name in recipes:
         script = RECIPES[name]
         if script != previous_recipe:
             rows.append([button("recipe_" + name, "recipe:" + name, script=script)])
-    rows.append([button("btn_styles", "styles"), button("btn_commands", "cm")])
+            shown.append(name)
+    rows.append([button("btn_more", "more:" + ",".join(shown)), button("btn_commands", "cm")])
     return json.dumps({"inline_keyboard": rows})
 
 
@@ -425,13 +433,17 @@ class Bot:
             self.say(chat, self.guide(lang))
             return
         bound_source = shown.get("reply_to_message")
-        if data == "styles" or (data or "").startswith(("recipe:", "edit:")):
-            if not bound_source or not any(self.source_of(bound_source)):
+        if data == "styles" or (data or "").startswith(("more:", "recipe:", "edit:")):
+            kind, link = self.source_of(bound_source or {})
+            if not (kind or link):
                 self.say(chat, strings.t(lang, "no_longer_have"))
                 return
-            if data == "styles":
-                self.say(chat, strings.t(lang, "pick_style"), reply_to=bound_source["message_id"],
-                         markup=style_keyboard(lang))
+            if data == "styles" or data.startswith("more:"):
+                starters = recipe_ids(bound_source, kind)
+                shown = data.removeprefix("more:").split(",")[:3]
+                choices = [name for name in RECIPES if name not in starters and name not in shown]
+                self.say(chat, strings.t(lang, "more_ideas"), reply_to=bound_source["message_id"],
+                         markup=recipe_keyboard(lang, random.sample(choices, 3)))
                 return
             if data.startswith("recipe:"):
                 recipe = RECIPES.get(data.removeprefix("recipe:"))
