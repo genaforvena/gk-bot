@@ -55,6 +55,30 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(commands.read("m poly pr 1@120")[2], "poly")
 
 
+class ScriptTests(unittest.TestCase):
+    def test_gk_prefix_or_bars_with_operators_make_a_script(self):
+        self.assertEqual(commands.script_words("gk: grid 1 | pat tresillo | snap"),
+                         (["grid 1", "pat tresillo", "snap"], []))
+        self.assertEqual(commands.script_words("grid 2 | pick random | backwards 0.2"),
+                         (["grid 2", "pick random", "backwards 0.2"], []))
+
+    def test_plain_words_and_bars_without_operators_are_not_a_script(self):
+        self.assertIsNone(commands.script_words("slow down please"))
+        self.assertIsNone(commands.script_words("rumba | samba"))
+        self.assertIsNone(commands.script_words("gk: "))
+
+    def test_bad_statements_are_dropped_and_the_rest_kept(self):
+        kept, dropped = commands.script_words("gk: nosuch 3 | grid 1 | evil /etc/passwd")
+        self.assertEqual(kept, ["grid 1"])
+        self.assertEqual(dropped, ["nosuch 3", "evil /etc/passwd"])
+
+    def test_statement_limit_and_length_limit(self):
+        kept, _ = commands.script_words("gk: " + " | ".join(["snap"] * 40))
+        self.assertEqual(len(kept), commands.SCRIPT_MAX_STATEMENTS)
+        kept, dropped = commands.script_words("gk: snap | " + "x" * 400)
+        self.assertEqual(kept, ["snap"])
+
+
 class TimelineTests(unittest.TestCase):
     def test_grain_log_plays_windows_back_to_back(self):
         out, total = video.timeline_from_grains("0 100 50\n1 300 40\n")

@@ -110,28 +110,40 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
     # gk's MP3 export is mono or stereo only (LAME), so a 5.1 or other multichannel source is mixed to stereo.
     downmix = ["-ac", "2"] if channels > 2 else []
     run(["ffmpeg", "-v", "error", "-y", *SAFE_IN, "-i", src, "-vn", "-t", limit, "-ar", "44100", *downmix, wav])
-    if "seed" not in words:
-        words = words + ["seed", str(random.randrange(1, 100000))]
     grains, outdir = work / "grains.txt", work / "out"
     status("mixing")
-    # Forgive: if gk still refuses the line, keep only the style, and failing that rework it plainly.
-    attempts = [words] + ([["m", mode, "seed", words[-1]]] if mode != "rw" else []) + [["seed", words[-1]]]
-    for attempt in attempts:
+    if mode == "script":  # a gk script (commands.script_words): one run; its edit list is the picture
+        if not any(w.split()[0] == "seed" for w in words):
+            words = words + ["seed " + str(random.randrange(1, 100000))]
+        outdir.mkdir()
+        mix, attempt = outdir / "script.wav", words
         try:
-            run([HERE / "gk", "--dump-grains", grains, wav, outdir, "amc", *attempt], timeout=420)
+            run([HERE / "gk", "-e", " | ".join(words), wav, mix, "--dump-grains", grains], timeout=420)
         except (Refused, subprocess.TimeoutExpired):
-            continue
-        if list(outdir.rglob("*.wav")):
-            break
+            raise Refused("no_mix")
+        if not mix.exists():
+            raise Refused("no_mix")
     else:
-        raise Refused("no_mix")
-    if attempt != words:
-        notes.append(("simplified", {}))
-    mix = sorted(outdir.rglob("*.wav"))[0]
+        if "seed" not in words:
+            words = words + ["seed", str(random.randrange(1, 100000))]
+        # Forgive: if gk still refuses the line, keep only the style, and failing that rework it plainly.
+        attempts = [words] + ([["m", mode, "seed", words[-1]]] if mode != "rw" else []) + [["seed", words[-1]]]
+        for attempt in attempts:
+            try:
+                run([HERE / "gk", "--dump-grains", grains, wav, outdir, "amc", *attempt], timeout=420)
+            except (Refused, subprocess.TimeoutExpired):
+                continue
+            if list(outdir.rglob("*.wav")):
+                break
+        else:
+            raise Refused("no_mix")
+        if attempt != words:
+            notes.append(("simplified", {}))
+        mix = sorted(outdir.rglob("*.wav"))[0]
     if picture:
         status("cutting_video")
         try:
-            grid = attempt[:1] == ["m"] and attempt[1] != "rw"  # the log's columns depend on the style
+            grid = mode == "script" or (attempt[:1] == ["m"] and attempt[1] != "rw")  # the log's columns depend on the style
             read_log = video.timeline_from_edits if grid else video.timeline_from_grains
             timeline, total = read_log(grains.read_text())
             out = work / "mix.mp4"
@@ -313,7 +325,11 @@ class Bot:
             if name != "/amc":
                 return
         kind, link = self.source_of(msg)
-        words, dropped, mode = commands.read(words_of(text).replace("/amc", " "))
+        script = commands.script_words(text)
+        if script:
+            words, dropped, mode = script[0], script[1], "script"
+        else:
+            words, dropped, mode = commands.read(words_of(text).replace("/amc", " "))
         if kind or link:
             self.count("source", kind or "link")
             with self.lock:
@@ -347,6 +363,18 @@ class Bot:
         source = shown.get("reply_to_message") or self.remembered(chat)
         if not source:
             self.say(chat, strings.t(lang, "no_longer_have"))
+            return
+        first = (shown.get("caption") or "").split("\n")[0]
+        if first.startswith("gk: "):  # a script result: again and styles re-run its statements with a new seed
+            if data not in ("ag", "au", "rn") and data not in STYLES:
+                return
+            found = commands.script_words(first)
+            if not found:
+                self.say(chat, strings.t(lang, "no_longer_have"))
+                return
+            words = found[0] if data == "au" else [w for w in found[0] if w.split()[0] != "seed"]
+            audio_only = data == "au" or (data == "ag" and "video" not in shown)
+            self.enqueue(chat, source, words, "script", audio_only, [], lang, data)
             return
         said = re.search(r"amc (.*)", shown.get("caption") or "")
         said = said.group(1) if said else ""
@@ -409,7 +437,7 @@ class Bot:
             out, as_kind, used, notes = make_mix(src, words, mode, not audio_only, kind == "voice", work, status)
             if out.stat().st_size > OUT_LIMIT:
                 raise Refused("too_big_result")
-            caption = f"{style_name(used, lang)}\namc {' '.join(used)}"
+            caption = f"gk: {' | '.join(used)}" if mode == "script" else f"{style_name(used, lang)}\namc {' '.join(used)}"
             if dropped:
                 notes.append(("skipped_short", {"words": " ".join(dropped)[:150]}))
             if notes:
@@ -487,7 +515,11 @@ if __name__ == "__main__":
             first, _, rest = text.partition(" ")
             link = None if Path(first).is_file() else find_link(text)
             said = words_of(rest if not link else text)
-            words, dropped, mode = commands.read(said)
+            script = commands.script_words(rest if not link else text)
+            if script:
+                words, dropped, mode = script[0], script[1], "script"
+            else:
+                words, dropped, mode = commands.read(said)
             audio_only = wants_audio_only(said)
             src = fetch_link(link, Path(tmp), audio_only) if link else Path(first)
             out, kind, used, notes = make_mix(src, words, mode, not audio_only, False, Path(tmp))

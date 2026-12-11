@@ -19,7 +19,8 @@ TEXT = {
     ),
     "help": (
         "How it works\n1. Send audio, a voice note, a video, or a YouTube / SoundCloud link.\n"
-        "2. Tap a style, or type a command (/commands).\n"
+        "2. Tap a style, or type a command (/commands). A script works too, for example\n"
+        "   gk: grid 2 | pick random | backwards 0.2  or  slice 250 | euclid 3 8 | stretch 0.5\n"
         "3. Under every result: try another style, or 🔁 again for a new take.\n\n"
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
@@ -27,7 +28,8 @@ TEXT = {
         "for everybody.\n\nPrivacy: your files are deleted after each job. I count source types, style choices and mix outcomes in aggregate. "
         "I remember your last source for an hour, in memory only. /suggest shares your idea with the GK team for up to 30 days.\nCode: github.com/genaforvena/grainneukeln",
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
-        "2. Нажмите стиль или напишите команду (/commands).\n"
+        "2. Нажмите стиль или напишите команду (/commands). Можно и скрипт, например\n"
+        "   gk: grid 2 | pick random | backwards 0.2  или  slice 250 | euclid 3 8 | stretch 0.5\n"
         "3. Под каждым результатом: другой стиль или 🔁 «ещё раз» для новой версии.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "

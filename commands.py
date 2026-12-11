@@ -100,3 +100,41 @@ def read(text):
     for key, value in kept.items():
         out += [key] if value is None else [key, value]
     return out, dropped, mode or "rw"
+
+
+# A script is a message that starts with `gk:` or has `|` between statements that start with an operator.
+# Only these words start a statement; the bot sends the kept statements to `gk -e` (gk checks them again).
+SCRIPT_OPERATORS = ("grid", "slice", "pick", "euclid", "pat", "poly", "mute", "backwards", "mirror", "mix",
+                    "speed", "snap", "stretch", "seed")
+SCRIPT_MAX_STATEMENTS = 12
+SCRIPT_MAX_CHARS = 300
+SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%\-"]+')
+
+
+def _head(raw):
+    words = raw.split()
+    return words[0].lower() if words else ""
+
+
+def script_words(text):
+    """(statements, dropped) for a message that is a script, or None when it is not one (or no statement is kept).
+
+    Statements the bot drops are returned so the reply can say so; their text is shown in the reply only, never logged.
+    """
+    body = text.strip()
+    if body.lower().startswith("gk:"):
+        body = body[3:]
+    elif len(body.split("|")) < 2 or not any(
+            _head(raw) in SCRIPT_OPERATORS for raw in body.split("|")):
+        return None
+    kept, dropped = [], []
+    for raw in body[:SCRIPT_MAX_CHARS].split("|"):
+        statement = " ".join(raw.split())
+        if not statement:
+            continue
+        if (_head(statement) in SCRIPT_OPERATORS and SCRIPT_TEXT.fullmatch(statement)
+                and len(kept) < SCRIPT_MAX_STATEMENTS):
+            kept.append(statement)
+        else:
+            dropped.append(statement[:40])
+    return (kept, dropped) if kept else None
