@@ -28,11 +28,14 @@ class Guest(bot.Bot):
         self.state["sequence"] += 1
         return {"chat": self.chat, "message_id": self.state["sequence"], **fields}
 
-    def show(self, text):
+    def show(self, text, event="message"):
         print(text)
-        self.state["transcript"].append({"speaker": "bot", "text": text})
+        self.state["transcript"].append({"speaker": "bot", "event": event, "text": text, "at": time.time()})
 
     def api(self, method, fields=None, upload=None, timeout=120):
+        if method == "editMessageText":
+            self.show(fields["text"], "progress")
+            return True
         if method not in ("sendMessage", "sendAudio", "sendVoice", "sendVideo"):
             return True
         reply = self.message()
@@ -44,14 +47,14 @@ class Guest(bot.Bot):
             reply.update(caption=fields["caption"])
             reply[kind] = {}
             self.state["renders"] += 1
-            self.show(f"[{kind} received, {bot.probe_length(path):.1f} s]\n{reply['caption']}")
+            self.show(f"[{kind} received, {bot.probe_length(path):.1f} s]\n{reply['caption']}", "render")
         else:
             self.show(fields["text"])
         if "reply_markup" in fields:
             rows = json.loads(fields["reply_markup"])["inline_keyboard"]
             buttons = [button for row in rows for button in row]
             self.state["menu"] = {"message": reply, "buttons": buttons}
-            self.show("\n".join(f"{i}. {button['text']}" for i, button in enumerate(buttons, 1)))
+            self.show("\n".join(f"{i}. {button['text']}" for i, button in enumerate(buttons, 1)), "menu")
         return reply
 
     def fetch_file(self, meta, work):
@@ -64,7 +67,7 @@ class Guest(bot.Bot):
             raise error
 
     def act(self, action, value):
-        self.state["transcript"].append({"speaker": "guest", "action": action, "value": value})
+        self.state["transcript"].append({"speaker": "guest", "action": action, "value": value, "at": time.time()})
         if action == "tap":
             menu = self.state.get("menu") or {}
             buttons = menu.get("buttons", [])
