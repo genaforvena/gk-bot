@@ -18,7 +18,7 @@ POLL_MAX_AGE = 900
 EVENTS = {
     "source": ("voice", "audio", "video", "video_note", "animation", "document", "link"),
     "choice": ("rw", "hs", "tr", "bm", "py", "ls", "lc", "rn", "ag", "au",
-               "amc_rw", "amc_q", "amc_poly", "amc_lib", "amc_script"),
+               "amc_rw", "amc_q", "amc_poly", "amc_lib", "amc_script", "gk_intro", "gk_edit"),
     "outcome": ("audio", "voice", "video", "failed", "queue_full"),
 }
 SCHEMA = """

@@ -12,25 +12,25 @@ TEXT = {
     "welcome": (
         "👋 I cut sound into new rhythms, and video along with it.\n\n"
         "Send me:\n• an audio file or voice note\n• a video\n• a YouTube or SoundCloud link\n\n"
-        "Then tap a style. That is all.\n\n/commands to steer it yourself · /help for limits",
+        "Tap a suggested GK command to hear what it does.\n\n/commands to write your own · /help for limits",
         "👋 Я режу звук на новые ритмы, а видео режу вместе с ним.\n\n"
         "Пришлите мне:\n• аудиофайл или голосовое\n• видео\n• ссылку на YouTube или SoundCloud\n\n"
-        "Затем нажмите стиль. Это всё.\n\n/commands — управлять самому · /help — ограничения",
+        "Нажмите предложенную команду GK, чтобы услышать результат.\n\n/commands — написать свою · /help — ограничения",
     ),
     "help": (
         "How it works\n1. Send audio, a voice note, a video, or a YouTube / SoundCloud link.\n"
-        "2. Tap a style, or type a command (/commands). A script works too, for example\n"
+        "2. Tap a suggested GK command. The result shows the script, which you can copy and change. For example:\n"
         "   gk: grid 2 | pick random | backwards 0.2  or  slice 250 | euclid 3 8 | stretch 0.5\n"
-        "3. Under every result: try another style, or 🔁 again for a new take.\n\n"
+        "3. Under a script result, try a small edit when offered, or tap 🔁 for another take. All styles opens the presets.\n\n"
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
         "I can receive files up to @MB@ MB (links have no such limit). Two jobs per person, one at a time "
         "for everybody.\n\nPrivacy: your files are deleted after each job. I count source types, style choices and mix outcomes in aggregate. "
         "I remember your last source for an hour, in memory only. /suggest shares your idea with the GK team for up to 30 days.\nCode: github.com/genaforvena/grainneukeln",
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
-        "2. Нажмите стиль или напишите команду (/commands). Можно и скрипт, например\n"
+        "2. Нажмите предложенную команду GK. Скрипт из подписи к результату можно скопировать и изменить. Например:\n"
         "   gk: grid 2 | pick random | backwards 0.2  или  slice 250 | euclid 3 8 | stretch 0.5\n"
-        "3. Под каждым результатом: другой стиль или 🔁 «ещё раз» для новой версии.\n\n"
+        "3. Под результатом работы скрипта можно попробовать предложенное изменение или нажать 🔁 для новой версии. «Все стили» открывает готовые варианты.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "
         "Я принимаю файлы до @MB@ МБ (ссылки без такого ограничения). Две задачи на человека, "
@@ -38,8 +38,10 @@ TEXT = {
         "источников, стилей и результатов. Последний источник я помню час, только в памяти. /suggest передаёт вашу идею команде GK на срок до 30 дней.\nКод: github.com/genaforvena/grainneukeln",
     ),
     "guide": (
-        "Type words after sending something (or as its caption). Mix and match; anything I do not "
-        "understand is skipped.\n\n"
+        "Send a source, then reply with a GK script or put it in the caption. The bars separate the steps.\n"
+        "gk: slice 180 | euclid 3 8\n"
+        "This uses 180 ms grains and places three hits across eight steps. Add | stretch 0.8 to slow the rhythm.\n\n"
+        "You can also use shortcuts or amc commands. Unrecognized words are skipped.\n\n"
         "Easy words\nslow · fast · reverse · chop · glitch · hypnotic · grid · polyrhythm\n"
         "Rhythm names: {patterns} …\n\n"
         "Everywhere\ns 0.8  speed of the whole mix\nss 0.9  speed of each grain\nl /2  shorter grains (l *2 longer, "
@@ -47,8 +49,10 @@ TEXT = {
         "Grid (m q)\npat bembe · pat x..x..x.\nek 5 en 8  five hits in eight\nsw 66  swing · snap · nofill\n\n"
         "Polyrhythm (m poly)\npr 5;4;3\n\nLibrary (m lib)\nsim calm · con jumpy · lk 8 groups\n\n"
         "Repeat a result\nseed 42\n\nExamples\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast",
-        "Напишите слова после присланного файла (или в подписи к нему). Можно смешивать; всё, что я не понимаю, "
-        "пропускается.\n\n"
+        "Пришлите источник, затем ответьте на него скриптом GK или добавьте скрипт в подпись. Знак | разделяет шаги.\n"
+        "gk: slice 180 | euclid 3 8\n"
+        "Первые два шага разложат зёрна длиной 180 мс: три удара на восемь долей. Добавьте | stretch 0.8, чтобы замедлить ритм.\n\n"
+        "Можно также использовать простые слова или команды amc. Незнакомые слова пропускаются.\n\n"
         "Простые слова\nslow · fast · reverse · chop · glitch · hypnotic · grid · polyrhythm\n"
         "Названия ритмов: {patterns} …\n\n"
         "Везде\ns 0.8  скорость всего микса\nss 0.9  скорость каждого зерна\nl /2  короче зёрна (l *2 длиннее, "
@@ -58,8 +62,8 @@ TEXT = {
         "Повтор результата\nseed 42\n\nПримеры\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast",
     ),
     "pick_style": ("Pick a style:", "Выберите стиль:"),
-    "got_it_pick": ("Got it. Pick a style, or just type a command:",
-                    "Принято. Выберите стиль или просто напишите команду:"),
+    "got_it_pick": ("Try a GK command on this source. You can copy the script from the result and change it.",
+                    "Попробуйте команду GK на этом источнике. Скрипт из подписи к результату можно скопировать и изменить."),
     "nice_command": ("Nice command. Now send me the audio, video or link to use it on.",
                      "Хорошая команда. Теперь пришлите аудио, видео или ссылку, к которым её применить."),
     "not_understood": ("I did not understand that. Send audio, video or a link, or see /commands.",
@@ -112,6 +116,15 @@ TEXT = {
     "btn_again": ("🔁 Again, new take", "🔁 Ещё раз, новая версия"),
     "btn_sound": ("🎧 Sound only", "🎧 Только звук"),
     "btn_commands": ("📖 Commands", "📖 Команды"),
+    "btn_styles": ("All styles", "Все стили"),
+    "recipe_pulse": ("Pulse · {script}", "Пульс · {script}"),
+    "recipe_slow": ("Slower pulse · {script}", "Медленный пульс · {script}"),
+    "recipe_cuts": ("Shuffle cuts · {script}", "Перемешать фрагменты · {script}"),
+    "recipe_reverse": ("Reverse some cuts · {script}", "Часть фрагментов назад · {script}"),
+    "recipe_tresillo": ("Tresillo · {script}", "Тресильо · {script}"),
+    "recipe_sparse": ("Sparse cuts · {script}", "Редкие фрагменты · {script}"),
+    "edit_backwards": ("Reverse some cuts · {statement}", "Часть фрагментов назад · {statement}"),
+    "edit_stretch": ("Slow the rhythm · {statement}", "Замедлить ритм · {statement}"),
     "style_rw": ("🔀 Rework", "🔀 Переделка"),
     "style_hs": ("🐢 Half and slow", "🐢 Вдвое медленнее"),
     "style_tr": ("🥁 Tresillo", "🥁 Тресильо"),
@@ -125,11 +138,11 @@ TEXT = {
     "short_description": ("Cuts your audio or video into new rhythms. Send a file or a YouTube / SoundCloud link.",
                           "Режет ваш звук или видео на новые ритмы. Пришлите файл или ссылку YouTube / SoundCloud."),
     "description": ("I cut sound into new rhythms, and video along with it.\n\nSend me audio, a voice note, a video, "
-                    "or a YouTube / SoundCloud link, then tap a style. Or type commands like: bembe slow, "
-                    "chop reverse.\n\nFree and open source. To send the GK team an idea, use /suggest.",
+                    "or a YouTube / SoundCloud link, then tap a suggested GK command. Copy the script from "
+                    "the result and try changing it.\n\nFree and open source. To send the GK team an idea, use /suggest.",
                     "Я режу звук на новые ритмы, а видео режу вместе с ним.\n\nПришлите аудио, голосовое, видео "
-                    "или ссылку YouTube / SoundCloud, затем нажмите стиль. Или напишите команды вроде: bembe slow, "
-                    "chop reverse.\n\nБесплатно, с открытым кодом. Предложить идею команде GK можно через /suggest."),
+                    "или ссылку YouTube / SoundCloud, затем нажмите предложенную команду GK. Скопируйте скрипт "
+                    "из подписи к результату и попробуйте изменить его.\n\nБесплатно, с открытым кодом. Предложить идею команде GK можно через /suggest."),
     "menu_start": ("what I do", "что я делаю"),
     "menu_styles": ("styles for your last file", "стили для последнего файла"),
     "menu_commands": ("steer it yourself", "управлять самому"),

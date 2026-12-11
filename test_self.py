@@ -4,6 +4,7 @@ Run: python3 -m unittest test_self
 """
 from contextlib import redirect_stdout
 import io
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
@@ -79,6 +80,75 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(kept, ["snap"])
 
 
+class RecipeMenuTests(unittest.TestCase):
+    def setUp(self):
+        self.chat = {"type": "private", "id": 123}
+        self.source = {"chat": self.chat, "message_id": 42, "audio": {"duration": 180}}
+        self.bot = bot.Bot.__new__(bot.Bot)
+        self.bot.lock = bot.threading.Lock()
+        self.bot.last = {}
+        self.bot.count = Mock()
+        self.bot.say = Mock()
+        self.bot.quietly = Mock()
+        self.bot.enqueue = Mock()
+
+    def press(self, callback, **fields):
+        self.bot.on_button({"id": "test", "data": callback, "message": {"chat": self.chat, **fields}})
+
+    def test_examples_follow_type_and_duration_and_are_valid_scripts(self):
+        self.assertEqual(bot.recipe_ids({"voice": {"duration": 19}}, "voice"), ("pulse", "slow"))
+        self.assertEqual(bot.recipe_ids({"video": {}}, "video"), ("cuts", "reverse"))
+        self.assertEqual(bot.recipe_ids({"audio": {"duration": 19}}, "audio"), ("pulse", "reverse"))
+        self.assertEqual(bot.recipe_ids(self.source, "audio"), ("tresillo", "sparse"))
+        self.assertEqual(bot.recipe_ids({}, None), ("tresillo", "cuts"))
+        for recipe in bot.RECIPES.values():
+            self.assertEqual(commands.script_words("gk: " + recipe), (recipe.split(" | "), []))
+
+    def test_menu_shows_the_script_each_recipe_runs(self):
+        self.bot.on_message(self.source)
+        markup = self.bot.say.call_args.kwargs["markup"]
+        rows = json.loads(markup)["inline_keyboard"]
+        self.assertEqual(rows[0][0]["callback_data"], "recipe:tresillo")
+        self.assertTrue(rows[0][0]["text"].endswith(bot.RECIPES["tresillo"]))
+        self.assertEqual(rows[-1][0]["callback_data"], "styles")
+        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
+        self.bot.enqueue.assert_not_called()
+
+    def test_recipe_targets_its_original_source_after_new_upload(self):
+        self.bot.on_message({**self.source, "message_id": 43})
+        self.press("recipe:tresillo", reply_to_message=self.source)
+        self.bot.enqueue.assert_called_once_with(123, self.source, bot.RECIPES["tresillo"].split(" | "),
+                                                 "script", False, [], "en", "gk_intro")
+
+    def test_missing_original_source_does_not_render_newest_upload(self):
+        self.bot.on_message(self.source)
+        self.press("recipe:tresillo")
+        self.bot.enqueue.assert_not_called()
+        self.bot.say.assert_called_with(123, strings.t("en", "no_longer_have"))
+
+    def test_follow_up_preserves_seed_and_changes_one_operator(self):
+        words = ["seed 17", "slice 180", "euclid 3 8"]
+        markup = bot.recipe_keyboard("en", ("pulse", "slow"), "audio", words)
+        rows = json.loads(markup)["inline_keyboard"]
+        ids = [button["callback_data"] for row in rows for button in row]
+        self.assertIn("edit:backwards", ids)
+        self.assertNotIn("recipe:pulse", ids)
+        self.press("edit:backwards", caption="gk: " + " | ".join(words), reply_to_message=self.source)
+        self.bot.enqueue.assert_called_once_with(123, self.source, [*words, "backwards 0.25"],
+                                                 "script", True, [], "en", "gk_edit")
+
+    def test_edit_hidden_when_the_script_is_full(self):
+        self.assertIsNone(bot.script_edit(["snap"] * commands.SCRIPT_MAX_STATEMENTS))
+        self.assertIsNone(bot.script_edit(["pat tresillo", "backwards 0.25", "stretch 0.8"]))
+
+    def test_link_can_carry_a_script(self):
+        source = {"chat": self.chat, "message_id": 44,
+                  "text": "https://youtu.be/example\ngk: slice 180 | euclid 3 8"}
+        self.bot.on_message(source)
+        self.bot.enqueue.assert_called_once_with(123, source, ["slice 180", "euclid 3 8"],
+                                                 "script", False, [], "en", "amc_script")
+
+
 class TimelineTests(unittest.TestCase):
     def test_grain_log_plays_windows_back_to_back(self):
         out, total = video.timeline_from_grains("0 100 50\n1 300 40\n")
@@ -141,6 +211,10 @@ class LanguageTests(unittest.TestCase):
     def test_style_labels_exist_for_every_button(self):
         for key in bot.STYLES:
             self.assertIn("style_" + key, strings.TEXT)
+        for key in bot.RECIPES:
+            self.assertIn("recipe_" + key, strings.TEXT)
+        for key in bot.SCRIPT_EDITS:
+            self.assertIn("edit_" + key, strings.TEXT)
         for key in ("start", "styles", "commands", "help", "suggest"):
             self.assertIn("menu_" + key, strings.TEXT)
 

@@ -33,6 +33,17 @@ STYLES = {  # button id -> amc words (labels: strings.TEXT["style_" + id])
     "lc": ["m", "lib", "con", "lk", "8"],
     "rn": None,  # surprise: random words
 }
+RECIPES = {
+    "pulse": "slice 180 | euclid 3 8",
+    "slow": "slice 250 | euclid 3 8 | stretch 0.8",
+    "cuts": "slice 120 | grid 1 | pick random",
+    "reverse": "slice 180 | euclid 3 8 | backwards 0.5",
+    "tresillo": "slice /2 | pat tresillo",
+    "sparse": "slice /2 | grid 4 | pick random",
+}
+SCRIPT_EDITS = {"backwards": "backwards 0.25", "stretch": "stretch 0.8"}
+
+
 class Refused(Exception):
     """A message safe to show the user: a strings.TEXT key with its names, shown in the sender's language."""
 
@@ -113,8 +124,10 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
     grains, outdir = work / "grains.txt", work / "out"
     status("mixing")
     if mode == "script":  # a gk script (commands.script_words): one run; its edit list is the picture
-        if not any(w.split()[0] == "seed" for w in words):
-            words = words + ["seed " + str(random.randrange(1, 100000))]
+        if not any(w.split()[0].lower() == "seed" for w in words):
+            seeded = [f"seed {random.randrange(1, 100000)}", *words]
+            if fits_script_menu(seeded):
+                words = seeded
         outdir.mkdir()
         mix, attempt = outdir / "script.wav", words
         try:
@@ -182,14 +195,60 @@ def surprise():
     return words + (["s", random.choice(["0.85", "1.15"])] if random.random() < 0.3 else [])
 
 
-def keyboard(lang, result_kind=None):
+def style_keyboard(lang):
     ids = list(STYLES)
     rows = [[{"text": strings.t(lang, "style_" + i), "callback_data": i} for i in ids[n:n + 2]]
             for n in range(0, len(ids), 2)]
-    if result_kind:
-        rows.insert(0, [{"text": strings.t(lang, "btn_again"), "callback_data": "ag"}])
     rows.append([{"text": strings.t(lang, "btn_sound"), "callback_data": "au"},
                  {"text": strings.t(lang, "btn_commands"), "callback_data": "cm"}])
+    return json.dumps({"inline_keyboard": rows})
+
+
+def recipe_ids(msg, kind):
+    """Choose from Telegram's source metadata before spending a render slot."""
+    duration = msg.get(kind, {}).get("duration")
+    if kind == "voice":
+        return "pulse", "slow"
+    if kind in ("video", "video_note", "animation"):
+        return "cuts", "reverse"
+    if duration and duration <= 20:
+        return "pulse", "reverse"
+    if duration and duration >= 120:
+        return "tresillo", "sparse"
+    return "tresillo", "cuts"
+
+
+def fits_script_menu(words):
+    return commands.script_words("gk: " + " | ".join(words)) == (words, [])
+
+
+def script_edit(words):
+    operators = {word.split()[0].lower() for word in words}
+    for operator, statement in SCRIPT_EDITS.items():
+        if operator not in operators and fits_script_menu([*words, statement]):
+            return operator, statement
+    return None
+
+
+def recipe_keyboard(lang, recipes, result_kind=None, used_script=None):
+    def button(label, data, **names):
+        return {"text": strings.t(lang, label, **names), "callback_data": data}
+
+    rows = []
+    if result_kind:
+        rows.append([button("btn_again", "ag"), button("btn_sound", "au")])
+    previous_recipe = None
+    if used_script:
+        previous_recipe = " | ".join(w for w in used_script if w.split()[0].lower() != "seed")
+        edit = script_edit(used_script)
+        if edit:
+            operator, statement = edit
+            rows.append([button("edit_" + operator, "edit:" + operator, statement=statement)])
+    for name in recipes:
+        script = RECIPES[name]
+        if script != previous_recipe:
+            rows.append([button("recipe_" + name, "recipe:" + name, script=script)])
+    rows.append([button("btn_styles", "styles"), button("btn_commands", "cm")])
     return json.dumps({"inline_keyboard": rows})
 
 
@@ -317,15 +376,19 @@ class Bot:
                 return
             if name in ("/commands", "/command"):
                 self.say(chat, self.guide(lang))
-            elif name == "/styles" and self.remembered(chat):
-                self.say(chat, strings.t(lang, "pick_style"), reply_to=self.remembered(chat)["message_id"],
-                         markup=keyboard(lang))
+            elif name == "/styles":
+                source = self.remembered(chat)
+                if source:
+                    self.say(chat, strings.t(lang, "pick_style"), reply_to=source["message_id"],
+                             markup=style_keyboard(lang))
+                else:
+                    self.say(chat, strings.t(lang, "no_longer_have"))
             elif name != "/amc":
                 self.say(chat, strings.t(lang, "help" if name == "/help" else "welcome"))
             if name != "/amc":
                 return
         kind, link = self.source_of(msg)
-        script = commands.script_words(text)
+        script = commands.script_words(words_of(text))
         if script:
             words, dropped, mode = script[0], script[1], "script"
         else:
@@ -337,7 +400,8 @@ class Bot:
             if words or "amc" in text.lower().split():
                 self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
-                self.say(chat, strings.t(lang, "got_it_pick"), reply_to=msg["message_id"], markup=keyboard(lang))
+                self.say(chat, strings.t(lang, "got_it_pick"), reply_to=msg["message_id"],
+                         markup=recipe_keyboard(lang, recipe_ids(msg, kind)))
             return
         replied = msg.get("reply_to_message")
         source = replied if replied and any(self.source_of(replied)) else self.remembered(chat)
@@ -360,7 +424,28 @@ class Bot:
         if data == "cm":
             self.say(chat, self.guide(lang))
             return
-        source = shown.get("reply_to_message") or self.remembered(chat)
+        bound_source = shown.get("reply_to_message")
+        if data == "styles" or (data or "").startswith(("recipe:", "edit:")):
+            if not bound_source or not any(self.source_of(bound_source)):
+                self.say(chat, strings.t(lang, "no_longer_have"))
+                return
+            if data == "styles":
+                self.say(chat, strings.t(lang, "pick_style"), reply_to=bound_source["message_id"],
+                         markup=style_keyboard(lang))
+                return
+            if data.startswith("recipe:"):
+                recipe = RECIPES.get(data.removeprefix("recipe:"))
+                if recipe:
+                    self.enqueue(chat, bound_source, recipe.split(" | "), "script", False, [], lang, "gk_intro")
+                return
+            first = (shown.get("caption") or "").split("\n")[0]
+            found = commands.script_words(first)
+            edit = script_edit(found[0]) if found and first.startswith("gk: ") else None
+            if edit and data == "edit:" + edit[0]:
+                self.enqueue(chat, bound_source, [*found[0], edit[1]], "script", "video" not in shown,
+                             [], lang, "gk_edit")
+            return
+        source = bound_source or self.remembered(chat)
         if not source:
             self.say(chat, strings.t(lang, "no_longer_have"))
             return
@@ -372,7 +457,7 @@ class Bot:
             if not found:
                 self.say(chat, strings.t(lang, "no_longer_have"))
                 return
-            words = found[0] if data == "au" else [w for w in found[0] if w.split()[0] != "seed"]
+            words = found[0] if data == "au" else [w for w in found[0] if w.split()[0].lower() != "seed"]
             audio_only = data == "au" or (data == "ag" and "video" not in shown)
             self.enqueue(chat, source, words, "script", audio_only, [], lang, data)
             return
@@ -445,7 +530,9 @@ class Bot:
             status("sending")
             self.api("send" + as_kind.capitalize(),
                      {"chat_id": chat, "caption": caption[:1000], "reply_to_message_id": msg["message_id"],
-                      "allow_sending_without_reply": "true", "reply_markup": keyboard(lang, as_kind)},
+                      "allow_sending_without_reply": "true",
+                      "reply_markup": recipe_keyboard(lang, recipe_ids(msg, kind), as_kind,
+                                                      used if mode == "script" else None)},
                      (as_kind, out), timeout=600)
         self.quietly("deleteMessage", {"chat_id": chat, "message_id": status_id})
         return as_kind
