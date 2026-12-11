@@ -4,7 +4,9 @@ Public Telegram bot around `gk`. Local only: not part of the CC0 repository (it 
 
 - Service: `systemctl --user {status,restart} gk-bot` (unit file copied here as `gk-bot.service`).
 - Rules: private chats only; no stored chat IDs, media, URLs or captions from mix jobs; one job at a time;
-  2 queued per chat, 20 in all; sources up to 25 min, first 5 min of video / 10 of audio; never print or commit `token`.
+  sources up to 25 min, first 5 min of video / 10 of audio; never print or commit `token`.
+  The queue lives in memory. Systemd restarts the process after failure, and the watcher reports service
+  failures even if the restart succeeded. A restart loses pending jobs. Their sources can be submitted again.
 - Scripts: a message that starts with `gk:` or has `|` between statements that start with an operator (grid, slice, pick, euclid, pat, poly, mute, backwards, mirror, mix, speed, snap, stretch, seed) runs through `gk -e`. `commands.script_words` keeps the statements it can send and says which it dropped (the caption shows `gk: ...`); gk drops anything else with a note. Video uses the edit list (`--dump-grains`), like the grid modes.
 - A source sent without a command gets two runnable GK examples. The bot uses Telegram's source type and reported duration where available. Each button shows its script. A script result can offer a single change, such as `backwards 0.25`, and keeps its seed for comparison. **More GK ideas** offers three different scripts for the same source, skipping the initial recommendations and those on the page just tapped. `/styles` opens the classic presets. Daily aggregate choices count recipe and edit taps separately from typed scripts.
 - `commands.py` is the forgiving amc reader (the only words that reach gk; no file arguments). `video.py` builds
@@ -22,6 +24,7 @@ Public Telegram bot around `gk`. Local only: not part of the CC0 repository (it 
   carry counts only. Suggestion text is untrusted user input and stays in the local inbox.
 - Video size: the x264 maxrate is sized to the length (`video.video_maxrate_k`): 1100 kbit/s for short clips, about 900 kbit/s for 5 minutes, so the worst case stays near 40 MB under Telegram's 50 MB. Measured 2026-12-09: a 300 s high-motion test clip (640x480, 24 fps, white-noise picture and sound) with these x264 settings encodes to 39,976,653 bytes in about 34 s. A video still over OUT_LIMIT comes back as sound, with a note.
 - Test without Telegram: `./sandbox.sh python3 /app/bot.py --local "https://youtu.be/jNQXAC9IVRw amc seed 7" /tmp/o`
+- First-use exercises use `guest.py SESSION` with `start`, `send audio|voice|video`, `tap NUMBER`, or `say "TEXT"`. This runs the regular message, button and render handlers against a local Telegram substitute with generated media. `finish PASS|STUCK "OBSERVATION"` saves a verdict alongside the transcript. The live bot counts welcome, exploration and command-guide events in aggregate. It keeps no individual conversation transcripts.
 - `gk` is the grainneukeln release build from `b648f20`, built 2026-12-11 at 10:56 UTC. Grid modes, scripts and `m lib rv` use its `--dump-grains` output. Update this line when replacing the binary.
 - Sources with more than 2 channels are downmixed to stereo by ffmpeg before gk: gk's MP3 export is mono or
   stereo only, so a 5.1 file would otherwise fail every job.

@@ -195,6 +195,35 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(video.timeline_from_edits(""), ([], 0))
 
 
+class QueueTests(unittest.TestCase):
+    def setUp(self):
+        self.bot = bot.Bot.__new__(bot.Bot)
+        self.bot.lock = bot.threading.Lock()
+        self.bot.jobs = bot.queue.Queue()
+        self.bot.pending = 0
+        self.bot.say = Mock(return_value={"message_id": 1})
+        self.bot.count = Mock()
+
+    def test_same_chat_can_queue_past_the_old_caps(self):
+        for i in range(24):
+            self.bot.enqueue(123, {"message_id": i}, [], "rw", False, [], "en", "rw")
+        self.assertEqual(self.bot.pending, 24)
+        self.assertEqual(self.bot.jobs.qsize(), 24)
+        self.bot.say.assert_called_with(123, strings.t("en", "in_queue", ahead=23))
+        for i in range(24):
+            job = self.bot.jobs.get_nowait()
+            self.assertEqual(job[1]["message_id"], i)
+            self.bot.finish_job()
+        self.assertEqual(self.bot.pending, 0)
+
+    def test_failed_acknowledgment_releases_pending_count(self):
+        self.bot.say.side_effect = OSError("temporary send failure")
+        with self.assertRaises(OSError):
+            self.bot.enqueue(123, {}, [], "rw", False, [], "en", "rw")
+        self.assertEqual(self.bot.pending, 0)
+        self.assertTrue(self.bot.jobs.empty())
+
+
 class LanguageTests(unittest.TestCase):
     """Every sentence has an English and a Russian text; the language follows the sender's language_code."""
 

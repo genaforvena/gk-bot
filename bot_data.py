@@ -16,6 +16,7 @@ SUGGESTION_MAX = 800
 INBOX_MAX = 200
 POLL_MAX_AGE = 900
 EVENTS = {
+    "entry": ("welcome", "more", "commands"),
     "source": ("voice", "audio", "video", "video_note", "animation", "document", "link"),
     "choice": ("rw", "hs", "tr", "bm", "py", "ls", "lc", "rn", "ag", "au",
                "amc_rw", "amc_q", "amc_poly", "amc_lib", "amc_script", "gk_intro", "gk_edit"),

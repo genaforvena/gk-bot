@@ -16,7 +16,7 @@ import video
 
 HERE = Path(__file__).resolve().parent
 ACCEPT_SECONDS, AUDIO_SECONDS, VIDEO_SECONDS = 25 * 60, 10 * 60, 5 * 60  # longer sources are trimmed
-QUEUE_MAX, PER_CHAT_MAX, REMEMBER_SECONDS = 20, 2, 3600
+REMEMBER_SECONDS = 3600
 # GK_BOT_API points at a local Telegram Bot API server (files up to 2 GB); without it the cloud limits apply.
 API_BASE = os.environ.get("GK_BOT_API", "").rstrip("/")
 IN_LIMIT, OUT_LIMIT = (200_000_000, 200_000_000) if API_BASE else (20_000_000, 49_000_000)
@@ -264,7 +264,7 @@ class Bot:
     def __init__(self):
         self.token = (HERE / "token").read_text().strip()
         self.jobs = queue.Queue()
-        self.waiting = {}  # chat id -> jobs queued or running; memory only
+        self.pending = 0  # jobs queued or rendering; memory only
         self.last = {}  # chat id -> (time, message with the source); memory only
         self.lock = threading.Lock()
         self.data = BotData(Path(os.environ.get("GK_BOT_STATE", DEFAULT_DIR)))
@@ -384,6 +384,7 @@ class Bot:
                 return
             if name in ("/commands", "/command"):
                 self.say(chat, self.guide(lang))
+                self.count("entry", "commands")
             elif name == "/styles":
                 source = self.remembered(chat)
                 if source:
@@ -393,6 +394,8 @@ class Bot:
                     self.say(chat, strings.t(lang, "no_longer_have"))
             elif name != "/amc":
                 self.say(chat, strings.t(lang, "help" if name == "/help" else "welcome"))
+                if name == "/start":
+                    self.count("entry", "welcome")
             if name != "/amc":
                 return
         kind, link = self.source_of(msg)
@@ -431,6 +434,7 @@ class Bot:
         lang = strings.lang_of(press.get("from"))
         if data == "cm":
             self.say(chat, self.guide(lang))
+            self.count("entry", "commands")
             return
         bound_source = shown.get("reply_to_message")
         if data == "styles" or (data or "").startswith(("more:", "recipe:", "edit:")):
@@ -444,6 +448,7 @@ class Bot:
                 choices = [name for name in RECIPES if name not in starters and name not in shown]
                 self.say(chat, strings.t(lang, "more_ideas"), reply_to=bound_source["message_id"],
                          markup=recipe_keyboard(lang, random.sample(choices, 3)))
+                self.count("entry", "more")
                 return
             if data.startswith("recipe:"):
                 recipe = RECIPES.get(data.removeprefix("recipe:"))
@@ -497,29 +502,21 @@ class Bot:
 
     def enqueue(self, chat, msg, words, mode, audio_only, dropped, lang, choice):
         with self.lock:
-            mine, total = self.waiting.get(chat, 0), sum(self.waiting.values())
-            accepted = mine < PER_CHAT_MAX and total < QUEUE_MAX
-            if accepted:
-                self.waiting[chat] = mine + 1
-        if not accepted:
-            self.count("outcome", "queue_full")
-            self.say(chat, strings.t(lang, "queue_two" if mine >= PER_CHAT_MAX else "queue_busy"))
-            return
+            total = self.pending
+            self.pending += 1
         note = strings.t(lang, "skipped", words=" ".join(dropped)[:200]) if dropped else ""
         waiting = (strings.t(lang, "in_queue", ahead=total) if total else strings.t(lang, "starting"))
         try:
             status = self.say(chat, waiting + note)["message_id"]
         except Exception:
-            self.release_slot(chat)
+            self.finish_job()
             raise
         self.jobs.put((chat, msg, words, mode, audio_only, dropped, status, lang))
         self.count("choice", choice)
 
-    def release_slot(self, chat):
+    def finish_job(self):
         with self.lock:
-            self.waiting[chat] -= 1
-            if not self.waiting[chat]:
-                del self.waiting[chat]
+            self.pending -= 1
 
     def work(self, chat, msg, words, mode, audio_only, dropped, status_id, lang):
         def status(key):  # a strings.TEXT key: the job's progress line, in the sender's language
@@ -564,7 +561,7 @@ class Bot:
                 result = "failed"
                 self.report(job[0], e, job[7])
             finally:
-                self.release_slot(job[0])
+                self.finish_job()
             self.count("outcome", result)
 
     def introduce(self):

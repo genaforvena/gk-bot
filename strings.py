@@ -24,8 +24,9 @@ TEXT = {
         "3. Try a small edit under a script result, or tap 🔁 for another take. More GK ideas offers other scripts to try.\n\n"
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
-        "I can receive files up to @MB@ MB (links have no such limit). Two jobs per person, one at a time "
-        "for everybody.\n\nPrivacy: your files are deleted after each job. I count source types, style choices and mix outcomes in aggregate. "
+        "I can receive files up to @MB@ MB (links have no such limit). I render one job at a time. "
+        "If the bot restarts while you are waiting, send your request again.\n\n"
+        "Privacy: your files are deleted after each job. I count source types, style choices and mix outcomes in aggregate. "
         "I remember your last source for an hour, in memory only. /suggest shares your idea with the GK team for up to 30 days.\nCode: github.com/genaforvena/grainneukeln",
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
         "2. Нажмите предложенную команду GK. Скрипт из подписи к результату можно скопировать и изменить. Например:\n"
@@ -33,8 +34,9 @@ TEXT = {
         "3. Под результатом работы скрипта можно попробовать предложенное изменение или нажать 🔁 для новой версии. «Ещё идеи GK» покажет другие скрипты.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "
-        "Я принимаю файлы до @MB@ МБ (ссылки без такого ограничения). Две задачи на человека, "
-        "одна за раз у всех.\n\nКонфиденциальность: файлы удаляются после каждой задачи. Я веду общую статистику типов "
+        "Я принимаю файлы до @MB@ МБ (ссылки без такого ограничения). Делаю по одному миксу за раз. "
+        "Если бот перезапустился, пока вы ждали, отправьте запрос ещё раз.\n\n"
+        "Конфиденциальность: файлы удаляются после каждой задачи. Я веду общую статистику типов "
         "источников, стилей и результатов. Последний источник я помню час, только в памяти. /suggest передаёт вашу идею команде GK на срок до 30 дней.\nКод: github.com/genaforvena/grainneukeln",
     ),
     "guide": (
@@ -71,10 +73,6 @@ TEXT = {
                        "Не понял. Пришлите аудио, видео или ссылку, или посмотрите /commands."),
     "no_longer_have": ("I no longer have that one. Please send it again.",
                        "Я уже не храню этот файл. Пришлите его снова."),
-    "queue_two": ("You already have two in the queue. One moment.",
-                  "У вас уже две задачи в очереди. Минутку."),
-    "queue_busy": ("I am very busy right now. Please try again in a few minutes.",
-                   "Я сейчас очень занят. Попробуйте через несколько минут."),
     "in_queue": ("⏳ In the queue, {ahead} ahead of you.", "⏳ В очереди, перед вами {ahead}."),
     "starting": ("⏳ Starting…", "⏳ Начинаю…"),
     "getting_file": ("⬇️ Getting your file…", "⬇️ Получаю ваш файл…"),
