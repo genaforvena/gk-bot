@@ -2,9 +2,16 @@
 
 Run: python3 -m unittest test_self
 """
+from contextlib import redirect_stdout
+import io
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
 import unittest
+from unittest.mock import Mock, patch
 
 import bot
+from bot_data import BotData, POLL_MAX_AGE, SUGGESTION_DAYS, SUGGESTION_MAX, USAGE_DAYS, main
 import commands
 import strings
 import video
@@ -72,10 +79,6 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(video.timeline_from_edits(""), ([], 0))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class LanguageTests(unittest.TestCase):
     """Every sentence has an English and a Russian text; the language follows the sender's language_code."""
 
@@ -114,7 +117,7 @@ class LanguageTests(unittest.TestCase):
     def test_style_labels_exist_for_every_button(self):
         for key in bot.STYLES:
             self.assertIn("style_" + key, strings.TEXT)
-        for key in ("start", "styles", "commands", "help"):
+        for key in ("start", "styles", "commands", "help", "suggest"):
             self.assertIn("menu_" + key, strings.TEXT)
 
 
@@ -133,3 +136,97 @@ class VideoBitrateTests(unittest.TestCase):
 
     def test_never_below_the_floor(self):
         self.assertEqual(video.video_maxrate_k(10_000), 300)
+
+
+class BotDataTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.directory = Path(tmp.name)
+        self.data = BotData(self.directory)
+        self.now = int(time.time())
+        with patch.object(Path, "read_text", return_value="fake-token"):
+            self.bot = bot.Bot()
+        self.bot.data = self.data
+        self.bot.say = Mock(return_value={"message_id": 1})
+        with patch("bot.time.time", return_value=self.now):
+            self.bot.record_poll()
+
+    def observe(self, method, now):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = method(now)
+        return code, out.getvalue()
+
+    def message(self, text, chat_type="private"):
+        return {"chat": {"id": 42424242, "type": chat_type}, "text": text, "message_id": 2,
+                "from": {"language_code": "ru"}}
+
+    def test_suggestion_routes_opaque_text_and_counts_without_exposing_it(self):
+        idea = "Добавьте эффект https://example.org/link\nnext line"
+        self.bot.on_message(self.message("/suggest"))
+        self.assertIn("Напишите /suggest", self.bot.say.call_args.args[1])
+        self.bot.on_message(self.message("/suggest " + "x" * (SUGGESTION_MAX + 1)))
+        self.assertIn("Сократите", self.bot.say.call_args.args[1])
+        self.bot.on_message(self.message("/suggest group post", "group"))
+        self.bot.on_message(self.message("/suggest@gk_bot " + idea))
+        self.bot.on_message(self.message("/suggest " + idea))
+        self.assertIn("Спасибо", self.bot.say.call_args.args[1])
+        self.assertTrue(self.bot.jobs.empty())
+        code, evidence = self.observe(self.data.inbox, self.now)
+        self.assertEqual(code, 2)
+        self.assertEqual(evidence.strip(), "1 GK bot suggestions pending review.")
+        _, private = self.observe(lambda now: self.data.inbox(now, show=True), self.now)
+        self.assertIn("Добавьте эффект", private)
+        self.assertIn(r"\nnext line", private)
+        self.assertNotIn("42424242", private)
+        self.assertEqual(self.data.review(1), 0)
+        self.assertEqual(self.observe(self.data.inbox, self.now)[0], 0)
+
+    def test_inbox_full_and_retention(self):
+        with patch("bot_data.INBOX_MAX", 1):
+            self.assertEqual(self.data.suggest("first", self.now), "suggest_saved")
+            self.assertEqual(self.data.suggest("second", self.now), "suggest_busy")
+        later = self.now + SUGGESTION_DAYS * 86400
+        self.data.poll(later)
+        self.assertEqual(self.observe(self.data.inbox, later)[0], 0)
+        self.assertEqual(self.data.suggest("second", later), "suggest_saved")
+        self.assertEqual(self.data.review(2), 0)
+
+    def test_usage_keeps_only_categories_and_expires(self):
+        with patch("bot.time.time", return_value=self.now):
+            self.bot.on_message(self.message("https://youtu.be/private-source amc bembe"))
+        job = self.bot.jobs.get_nowait()
+        self.bot.work = Mock(return_value="audio")
+        self.bot.jobs = Mock()
+        self.bot.jobs.get.side_effect = [job, StopIteration]
+        with patch("bot.time.time", return_value=self.now), self.assertRaises(StopIteration):
+            self.bot.worker()
+        code, summary = self.observe(self.data.usage, self.now)
+        self.assertEqual(code, 0)
+        for metric in ("link=1", "amc_q=1", "audio=1"):
+            self.assertIn(metric, summary)
+        self.assertNotIn("private-source", summary)
+        self.assertNotIn("42424242", summary)
+        later = self.now + USAGE_DAYS * 86400
+        self.data.poll(later)
+        self.assertIn("amc_q=0", self.observe(self.data.usage, later)[1])
+        self.assertEqual(self.observe(self.data.usage, later + POLL_MAX_AGE + 1)[0], 3)
+
+    def test_broken_store_preserves_normal_chat_and_does_not_acknowledge_suggestion(self):
+        self.data.path.write_text("broken database")
+        self.bot.on_message(self.message("/suggest unavailable"))
+        self.assertIn("не удалось сохранить", self.bot.say.call_args.args[1])
+        self.bot.on_message(self.message("https://youtu.be/private-source amc bembe"))
+        self.assertFalse(self.bot.jobs.empty())
+        for command in ("usage", "feedback"):
+            with patch("sys.argv", ["bot_data", "--state-dir", str(self.directory), command]), redirect_stdout(io.StringIO()):
+                self.assertEqual(main(), 3)
+        self.data.path.unlink()
+        with patch("sys.argv", ["bot_data", "--state-dir", str(self.directory), "feedback"]), redirect_stdout(io.StringIO()):
+            self.assertEqual(main(), 3)
+        self.assertFalse(self.data.path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

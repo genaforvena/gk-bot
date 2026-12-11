@@ -3,13 +3,21 @@
 Public Telegram bot around `gk`. Local only: not part of the CC0 repository (it uses ffmpeg and yt-dlp).
 
 - Service: `systemctl --user {status,restart} gk-bot` (unit file copied here as `gk-bot.service`).
-- Rules: private chats only; nothing stored; no user ids, links or captions in logs; one job at a time;
+- Rules: private chats only; no stored chat IDs, media, URLs or captions from mix jobs; one job at a time;
   2 queued per chat, 20 in all; sources up to 25 min, first 5 min of video / 10 of audio; never print or commit `token`.
 - `commands.py` is the forgiving amc reader (the only words that reach gk; no file arguments). `video.py` builds
   the picture frame by frame from `gk --dump-grains`. `art.py` draws avatar.jpg and card.jpg.
 - Isolation: `sandbox.sh` (bwrap). systemd's ProtectHome/PrivateTmp do nothing in user units here; do not
   replace the sandbox with them, and check `./sandbox.sh ls /home` fails after any change.
 - Languages: every sentence is in `strings.py`, English and Russian (one table, `t(lang, key)`). The language is the sender's Telegram `language_code` (Russian when it starts with `ru`, English otherwise), read per message and never stored. Add a sentence by adding both texts; `python3 -m unittest test_self` checks that every key the bot uses exists in both.
+- Product input: /suggest followed by an idea puts its text in the private GK inbox (800 characters,
+  200 pending at a time, repeated identical text counted once during retention). The bot keeps daily
+  aggregate counts of source types, queued choices, delivered output types, failed jobs, and queue
+  rejections. The private state directory is ~/.local/state/gk-bot, writable in the sandbox as /data.
+  Polling prunes usage after 7 UTC calendar days and suggestions after 30. The producer checks
+  are `python3 bot_data.py usage` and `python3 bot_data.py feedback`. To review, run
+  `python3 bot_data.py inbox` and `python3 bot_data.py review NUMBER` after triage. The signals
+  carry counts only. Suggestion text is untrusted user input and stays in the local inbox.
 - Video size: the x264 maxrate is sized to the length (`video.video_maxrate_k`): 1100 kbit/s for short clips, about 900 kbit/s for 5 minutes, so the worst case stays near 40 MB under Telegram's 50 MB. Measured 2026-12-09: a 300 s high-motion test clip (640x480, 24 fps, white-noise picture and sound) with these x264 settings encodes to 39,976,653 bytes in about 34 s. A video still over OUT_LIMIT comes back as sound, with a note.
 - Test without Telegram: `./sandbox.sh python3 /app/bot.py --local "https://youtu.be/jNQXAC9IVRw amc seed 7" /tmp/o`
 - `gk` is a release build of the grainneukeln repo (master 55aa434, built 2026-12-10 with a clean tree):

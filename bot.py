@@ -2,13 +2,14 @@
 """Public Telegram bot around gk: send audio, video or a YouTube/SoundCloud link, get a mix back.
 
 Files beside this script: token (from @BotFather) and gk (binary). Anyone may use it, in private chats only.
-Nothing is written down: job files live in a temporary directory, the queue and each chat's last source (for
-typed commands, one hour) live in memory only, and no user ids, links or captions are logged. Stdlib only;
+Job files live in a temporary directory. The queue and each chat's last source (for typed commands,
+one hour) live in memory. Only aggregate usage counters and explicit suggestions are kept. Stdlib only;
 shells out to gk, ffmpeg, ffprobe, yt-dlp and curl. One job at a time.
 """
-import json, os, queue, random, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
+import json, os, queue, random, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, urllib.parse
 from pathlib import Path
 
+from bot_data import BotData, DEFAULT_DIR, SUGGESTION_MAX
 import commands
 import strings
 import video
@@ -187,6 +188,46 @@ class Bot:
         self.waiting = {}  # chat id -> jobs queued or running; memory only
         self.last = {}  # chat id -> (time, message with the source); memory only
         self.lock = threading.Lock()
+        self.data = BotData(Path(os.environ.get("GK_BOT_STATE", DEFAULT_DIR)))
+        self.data_poll_at = float("-inf")
+        self.data_ready = False
+
+    def record_poll(self):
+        now = time.monotonic()
+        if now - self.data_poll_at < 60:
+            return
+        self.data_poll_at = now
+        try:
+            if not self.data_ready:
+                self.data.initialize()
+            self.data.poll(time.time())
+        except (OSError, sqlite3.Error):
+            self.data_ready = False
+            print("bot data: could not record poll", file=sys.stderr, flush=True)
+        else:
+            self.data_ready = True
+
+    def count(self, event, label):
+        if self.data_ready:
+            try:
+                self.data.count(event, label, time.time())
+            except (OSError, sqlite3.Error):
+                print("bot data: could not record usage", file=sys.stderr, flush=True)
+
+    def suggest(self, chat, lang, idea):
+        if not idea:
+            key = "suggest_prompt"
+        elif len(idea) > SUGGESTION_MAX:
+            key = "suggest_too_long"
+        elif self.data_ready:
+            try:
+                key = self.data.suggest(idea, time.time())
+            except (OSError, sqlite3.Error):
+                print("bot data: could not save suggestion", file=sys.stderr, flush=True)
+                key = "suggest_unavailable"
+        else:
+            key = "suggest_unavailable"
+        self.say(chat, strings.t(lang, key, limit=SUGGESTION_MAX))
 
     def api(self, method, fields=None, upload=None, timeout=120):
         # The token goes to curl on stdin, so it never shows in the process list.
@@ -257,7 +298,11 @@ class Bot:
         lang = strings.lang_of(msg.get("from"))
         text = msg.get("text") or msg.get("caption") or ""
         if text.startswith("/"):
-            name = text.split()[0].split("@")[0].lower()
+            command = text.split(maxsplit=1)
+            name = command[0].split("@")[0].lower()
+            if name == "/suggest" and msg.get("text"):
+                self.suggest(chat, lang, command[1].strip() if len(command) == 2 else "")
+                return
             if name in ("/commands", "/command"):
                 self.say(chat, self.guide(lang))
             elif name == "/styles" and self.remembered(chat):
@@ -270,10 +315,11 @@ class Bot:
         kind, link = self.source_of(msg)
         words, dropped, mode = commands.read(words_of(text).replace("/amc", " "))
         if kind or link:
+            self.count("source", kind or "link")
             with self.lock:
                 self.last[chat] = (time.time(), msg)
             if words or "amc" in text.lower().split():
-                self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped, lang)
+                self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
                 self.say(chat, strings.t(lang, "got_it_pick"), reply_to=msg["message_id"], markup=keyboard(lang))
             return
@@ -281,7 +327,7 @@ class Bot:
         source = replied if replied and any(self.source_of(replied)) else self.remembered(chat)
         if words or wants_audio_only(text):
             if source:
-                self.enqueue(chat, source, words, mode, wants_audio_only(text), dropped, lang)
+                self.enqueue(chat, source, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
                 self.say(chat, strings.t(lang, "nice_command"))
         else:
@@ -319,24 +365,36 @@ class Bot:
             words, _, mode = commands.read(" ".join(STYLES[data]))
         else:
             return
-        self.enqueue(chat, source, words, mode, audio_only, [], lang)
+        self.enqueue(chat, source, words, mode, audio_only, [], lang, data)
 
     def guide(self, lang):
         return strings.t(lang, "guide", patterns=" · ".join(commands.PATTERNS[:12]))
 
-    def enqueue(self, chat, msg, words, mode, audio_only, dropped, lang):
+    def enqueue(self, chat, msg, words, mode, audio_only, dropped, lang, choice):
         with self.lock:
             mine, total = self.waiting.get(chat, 0), sum(self.waiting.values())
             accepted = mine < PER_CHAT_MAX and total < QUEUE_MAX
             if accepted:
                 self.waiting[chat] = mine + 1
         if not accepted:
+            self.count("outcome", "queue_full")
             self.say(chat, strings.t(lang, "queue_two" if mine >= PER_CHAT_MAX else "queue_busy"))
             return
         note = strings.t(lang, "skipped", words=" ".join(dropped)[:200]) if dropped else ""
         waiting = (strings.t(lang, "in_queue", ahead=total) if total else strings.t(lang, "starting"))
-        status = self.say(chat, waiting + note)["message_id"]
+        try:
+            status = self.say(chat, waiting + note)["message_id"]
+        except Exception:
+            self.release_slot(chat)
+            raise
         self.jobs.put((chat, msg, words, mode, audio_only, dropped, status, lang))
+        self.count("choice", choice)
+
+    def release_slot(self, chat):
+        with self.lock:
+            self.waiting[chat] -= 1
+            if not self.waiting[chat]:
+                del self.waiting[chat]
 
     def work(self, chat, msg, words, mode, audio_only, dropped, status_id, lang):
         def status(key):  # a strings.TEXT key: the job's progress line, in the sender's language
@@ -362,6 +420,7 @@ class Bot:
                       "allow_sending_without_reply": "true", "reply_markup": keyboard(lang, as_kind)},
                      (as_kind, out), timeout=600)
         self.quietly("deleteMessage", {"chat_id": chat, "message_id": status_id})
+        return as_kind
 
     def report(self, chat, error, lang="en"):
         print(f"job error: {type(error).__name__}", file=sys.stderr, flush=True)  # no user content in logs
@@ -373,19 +432,18 @@ class Bot:
         while True:
             job = self.jobs.get()
             try:
-                self.work(*job)
+                result = self.work(*job)
             except Exception as e:  # one bad job must not stop the bot
+                result = "failed"
                 self.report(job[0], e, job[7])
             finally:
-                with self.lock:
-                    self.waiting[job[0]] -= 1
-                    if not self.waiting[job[0]]:
-                        del self.waiting[job[0]]
+                self.release_slot(job[0])
+            self.count("outcome", result)
 
     def introduce(self):
         """Bot profile and command menu, once per start: English by default, Russian for ru-language clients."""
         for lang, code in (("en", None), ("ru", "ru")):
-            menu = [(c, strings.t(lang, "menu_" + c)) for c in ("start", "styles", "commands", "help")]
+            menu = [(c, strings.t(lang, "menu_" + c)) for c in ("start", "styles", "commands", "help", "suggest")]
             extra = {"language_code": code} if code else {}
             self.quietly("setMyCommands", {"commands": json.dumps([{"command": c, "description": d} for c, d in menu]),
                                            **extra})
@@ -406,6 +464,7 @@ class Bot:
                 print(f"poll error: {type(e).__name__} {detail}".rstrip(), file=sys.stderr, flush=True)
                 time.sleep(10)
                 continue
+            self.record_poll()
             for u in updates:
                 offset = u["update_id"] + 1
                 press, msg = u.get("callback_query"), u.get("message")

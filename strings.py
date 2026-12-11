@@ -24,16 +24,16 @@ TEXT = {
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
         "I can receive files up to @MB@ MB (links have no such limit). Two jobs per person, one at a time "
-        "for everybody.\n\nPrivacy: your files are deleted after each job and nothing is logged about you. "
-        "I remember your last source for an hour, in memory only.\nCode: github.com/genaforvena/grainneukeln",
+        "for everybody.\n\nPrivacy: your files are deleted after each job. I count source types, style choices and mix outcomes in aggregate. "
+        "I remember your last source for an hour, in memory only. /suggest shares your idea with the GK team for up to 30 days.\nCode: github.com/genaforvena/grainneukeln",
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
         "2. Нажмите стиль или напишите команду (/commands).\n"
         "3. Под каждым результатом: другой стиль или 🔁 «ещё раз» для новой версии.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "
         "Я принимаю файлы до @MB@ МБ (ссылки без такого ограничения). Две задачи на человека, "
-        "одна за раз у всех.\n\nКонфиденциальность: файлы удаляются после каждой задачи, о вас ничего не "
-        "записывается. Последний источник я помню час, только в памяти.\nКод: github.com/genaforvena/grainneukeln",
+        "одна за раз у всех.\n\nКонфиденциальность: файлы удаляются после каждой задачи. Я веду общую статистику типов "
+        "источников, стилей и результатов. Последний источник я помню час, только в памяти. /suggest передаёт вашу идею команде GK на срок до 30 дней.\nКод: github.com/genaforvena/grainneukeln",
     ),
     "guide": (
         "Type words after sending something (or as its caption). Mix and match; anything I do not "
@@ -124,13 +124,24 @@ TEXT = {
                           "Режет ваш звук или видео на новые ритмы. Пришлите файл или ссылку YouTube / SoundCloud."),
     "description": ("I cut sound into new rhythms, and video along with it.\n\nSend me audio, a voice note, a video, "
                     "or a YouTube / SoundCloud link, then tap a style. Or type commands like: bembe slow, "
-                    "chop reverse.\n\nFree, open source, and nothing you send is kept.",
+                    "chop reverse.\n\nFree and open source. To send the GK team an idea, use /suggest.",
                     "Я режу звук на новые ритмы, а видео режу вместе с ним.\n\nПришлите аудио, голосовое, видео "
                     "или ссылку YouTube / SoundCloud, затем нажмите стиль. Или напишите команды вроде: bembe slow, "
-                    "chop reverse.\n\nБесплатно, открытый код, ничего из присланного не сохраняется."),
+                    "chop reverse.\n\nБесплатно, с открытым кодом. Предложить идею команде GK можно через /suggest."),
     "menu_start": ("what I do", "что я делаю"),
     "menu_styles": ("styles for your last file", "стили для последнего файла"),
     "menu_commands": ("steer it yourself", "управлять самому"),
+    "suggest_prompt": ("Send /suggest followed by your idea. The GK team can read it for up to 30 days. "
+                       "Please leave out personal information. Limit: {limit} characters.",
+                       "Напишите /suggest, а после команды — вашу идею. Команда GK сможет прочитать её "
+                       "в течение 30 дней. Не указывайте личные данные. Лимит: {limit} символов."),
+    "suggest_too_long": ("Please shorten your idea to {limit} characters and send it again with /suggest.",
+                         "Сократите идею до {limit} символов и отправьте её снова через /suggest."),
+    "suggest_saved": ("Thanks! Your idea is in the GK team's inbox.", "Спасибо! Ваша идея в списке команды GK."),
+    "suggest_busy": ("The suggestion inbox is full. Try again later.", "Список предложений переполнен. Попробуйте позже."),
+    "suggest_unavailable": ("I couldn't save your idea right now. Try again later.",
+                            "Сейчас не удалось сохранить идею. Попробуйте позже."),
+    "menu_suggest": ("suggest a feature", "предложить улучшение"),
     "menu_help": ("limits and privacy", "ограничения и приватность"),
 }
 
