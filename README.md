@@ -5,6 +5,7 @@ Public Telegram bot around `gk`. Local only: not part of the CC0 repository (it 
 - Service: `systemctl --user {status,restart} gk-bot` (unit file copied here as `gk-bot.service`).
 - Rules: private chats only; no stored chat IDs, media, URLs or captions from mix jobs; one job at a time;
   2 queued per chat, 20 in all; sources up to 25 min, first 5 min of video / 10 of audio; never print or commit `token`.
+- Scripts: a message that starts with `gk:` or has `|` between statements that start with an operator (grid, slice, pick, euclid, pat, poly, mute, backwards, mirror, mix, speed, snap, stretch, seed) runs through `gk -e`. `commands.script_words` keeps the statements it can send and says which it dropped (the caption shows `gk: ...`); gk drops anything else with a note. Video uses the edit list (`--dump-grains`), like the grid modes.
 - `commands.py` is the forgiving amc reader (the only words that reach gk; no file arguments). `video.py` builds
   the picture frame by frame from `gk --dump-grains`. `art.py` draws avatar.jpg and card.jpg.
 - Isolation: `sandbox.sh` (bwrap). systemd's ProtectHome/PrivateTmp do nothing in user units here; do not
