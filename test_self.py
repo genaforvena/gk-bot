@@ -365,6 +365,41 @@ class OutputCacheTests(unittest.TestCase):
             self.assertEqual(taps, [b"pass-0", b"pass-1", b"pass-2", b"pass-3"])
 
 
+    def test_link_follow_job_downloads_link_not_stored_file(self):
+        harness = bot.Bot.__new__(bot.Bot)
+        harness.lock = bot.threading.Lock()
+        harness.last = {}
+        harness.epoch = {}
+        harness.output_cache = OutputCache(ttl=60, limit=1000)
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            harness.current_files = CurrentFileStore(root / "current")
+            stored = root / "stored.bin"
+            stored.write_bytes(b"OLD-STORED")
+            harness.current_files.put(123, stored)
+            seen = {}
+            harness.say = Mock(return_value={"message_id": 9})
+            harness.quietly = Mock()
+            harness.api = Mock(return_value={"audio": {"file_id": "n"}, "message_id": 50})
+            def fake_fetch_link(link, work, audio_only):
+                seen["link"] = link
+                got = work / "link.bin"
+                got.write_bytes(b"FROM-LINK")
+                return got
+            def fake_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None):
+                seen["bytes"] = Path(src).read_bytes()
+                out = work / "out.mp3"
+                out.write_bytes(b"rendered")
+                return out, "audio", ["seed 1"], []
+            with patch.object(bot, "make_mix", fake_mix), \
+                 patch.object(bot, "source_profile", lambda p: None), \
+                 patch.object(bot, "fetch_link", fake_fetch_link):
+                harness.work(123, {"message_id": 7, "text": "https://youtu.be/abc gk: slice *2 | grid 2 fill"},
+                             ["slice *2", "grid 2 fill"], "script", False, [], 1, "en", 0.0, 0, True)
+            self.assertEqual(seen["link"], "https://youtu.be/abc")
+            self.assertEqual(seen["bytes"], b"FROM-LINK")
+
+
 class TimelineTests(unittest.TestCase):
     def test_grain_log_plays_windows_back_to_back(self):
         out, total = video.timeline_from_grains("0 100 50\n1 300 40\n")

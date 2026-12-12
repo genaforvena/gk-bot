@@ -693,7 +693,9 @@ class Bot:
             work = Path(tmp)
             status("getting_file" if kind or follow else "downloading_link")
             src = None
-            if follow:
+            if follow and not link:
+                # A job carrying its own link always downloads that link —
+                # never chain a fresh link onto the stored file.
                 # Sequential chain: previous pass's output (queued ahead, so it
                 # already ran), then the durable current file, then Telegram.
                 src = self.output_cache.get(chat, work / "previous.bin")
