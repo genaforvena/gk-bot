@@ -129,7 +129,9 @@ class RecipeMenuTests(unittest.TestCase):
                     self.assertEqual(commands.script_words("gk: " + button["callback_data"][2:]),
                                      (script.split(" | "), []))
                 result = json.loads(bot.recipe_keyboard("en", profile, page, "audio"))["inline_keyboard"]
-                self.assertTrue(all(len(item["callback_data"].encode()) <= 64 for row in result for item in row))
+                flat = [item for row in result for item in row]
+                self.assertTrue(all(len(item["callback_data"].encode()) <= 64 for item in flat))
+                self.assertEqual([item["callback_data"] for item in flat], ["ag", "au", "next:analyse", "cm"])
 
     def test_new_source_queues_audio_analysis(self):
         self.bot.on_message(self.source)
@@ -178,18 +180,20 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.enqueue.assert_called_once_with(123, self.source, [*words, "backwards 0.25"],
                                                  "script", True, [], "en", "gk_edit")
 
-    def test_next_pass_uses_the_returned_file_even_with_an_original_reply(self):
+    def test_next_pass_detects_fresh_on_the_returned_file(self):
         result = {"audio": {"file_id": "returned"}, "message_id": 45, "from": {"is_bot": True},
                   "reply_to_message": self.source}
-        self.press("next:g:slice /3|grid 1 fill", **result)
+        self.press("next:analyse", **result)
         used = self.bot.enqueue.call_args.args
         self.assertEqual(used[1]["audio"]["file_id"], "returned")
-        self.assertEqual(used[-1], "gk_chain")
+        self.assertEqual(used[2:5], ([], "detect", True))
+        self.assertEqual(used[-1], "analyse")
 
-    def test_more_on_result_replies_to_the_returned_file(self):
-        self.press("next:" + suggestions.Profile(3, 42, 0).button(1),
-                   audio={"file_id": "returned"}, message_id=45, reply_to_message=self.source)
-        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 45)
+    def test_legacy_next_pass_script_still_runs_explicitly(self):
+        self.press("next:g:slice /3|grid 1 fill",
+                   audio={"file_id": "returned"}, message_id=45, **{"from": {"is_bot": True}})
+        used = self.bot.enqueue.call_args.args
+        self.assertEqual(used[2:4], (["slice /3", "grid 1 fill"], "script"))
 
     def test_edit_hidden_when_the_script_is_full(self):
         self.assertIsNone(bot.script_edit(["snap"] * commands.SCRIPT_MAX_STATEMENTS))
@@ -254,6 +258,40 @@ class OutputCacheTests(unittest.TestCase):
                                       [], "rw", True, [], 1, "en", 0.0)
             self.assertEqual(result, "audio")
             self.assertEqual(seen["src_bytes"], b"cached-result")
+
+    def test_detect_pass_profiles_this_pass_input_not_the_output(self):
+        harness = bot.Bot.__new__(bot.Bot)
+        harness.lock = bot.threading.Lock()
+        harness.last = {}
+        harness.count = Mock()
+        harness.output_cache = OutputCache(ttl=60, limit=100)
+        with TemporaryDirectory() as temp:
+            cached = Path(temp) / "cached.bin"
+            cached.write_bytes(b"cached-result")
+            harness.output_cache.put(123, cached)
+            self.addCleanup(harness.output_cache.directory.cleanup)
+            profiled, mixed = [], {}
+            harness.fetch_file = Mock(side_effect=AssertionError("telegram fetch must not run"))
+            harness.say = Mock(return_value={"message_id": 9})
+            harness.quietly = Mock()
+            harness.api = Mock(return_value={"audio": {"file_id": "new"}, "message_id": 50})
+            def fake_profile(path):
+                profiled.append(Path(path).read_bytes())
+                return suggestions.Profile(3, 44, 1)
+            def fake_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None):
+                mixed["words"], mixed["mode"] = words, mode
+                out = work / "out.mp3"
+                out.write_bytes(b"rendered")
+                return out, "audio", words, []
+            with patch.object(bot, "make_mix", fake_mix), \
+                 patch.object(bot, "source_profile", fake_profile):
+                result = harness.work(123, {"message_id": 7, "from": {"is_bot": True},
+                                           "audio": {"file_id": "older", "file_size": 999}},
+                                      [], "detect", True, [], 1, "en", 0.0)
+            self.assertEqual(result, "audio")
+            self.assertEqual(profiled, [b"cached-result"])
+            self.assertEqual(mixed["mode"], "script")
+            self.assertEqual(mixed["words"], suggestions.scripts(suggestions.Profile(3, 44, 1))[0][1].split(" | "))
 
 
 class TimelineTests(unittest.TestCase):

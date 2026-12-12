@@ -88,7 +88,7 @@ class Guest(bot.Bot):
             if action == "send":
                 kind = value
                 photo_or_sound = make_fixture(self.directory, kind)
-                msg[kind] = {"file_id": photo_or_sound.name, "duration": 8}
+                msg[kind] = {"file_id": photo_or_sound.name, "duration": 8, "file_size": photo_or_sound.stat().st_size}
                 self.state["source"] = msg
                 self.state["media"][str(msg["message_id"])] = msg
             else:

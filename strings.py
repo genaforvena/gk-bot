@@ -122,7 +122,6 @@ TEXT = {
     "btn_commands": ("📖 Commands", "📖 Команды"),
     "btn_more": ("More GK ideas", "Ещё идеи GK"),
     "btn_next_more": ("More for this mix", "Ещё идеи для этого микса"),
-    "next_pass": ("Next pass · {idea}", "Следующий проход · {idea}"),
     "idea_shuffle": ("Shuffle phrases · {script}", "Перемешать фразы · {script}"),
     "idea_slower": ("Let the sound linger · {script}", "Растянуть звук · {script}"),
     "idea_reverse": ("Play phrases backwards · {script}", "Фразы задом наперёд · {script}"),

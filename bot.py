@@ -228,20 +228,18 @@ def recipe_keyboard(lang, profile, page=0, result_kind=None):
     def button(label, data, **names):
         return {"text": strings.t(lang, label, **names), "callback_data": data}
 
-    rows = []
-    prefix = "next:" if result_kind else ""
     if result_kind:
-        rows.append([button("btn_again", "ag"), button("btn_sound", "au")])
+        return json.dumps({"inline_keyboard": [
+            [button("btn_again", "ag"), button("btn_sound", "au")],
+            [button("btn_next_more", "next:analyse"), button("btn_commands", "cm")],
+        ]})
+    rows = []
     if profile:
         for name, script in suggestions.scripts(profile, page):
-            data = prefix + "g:" + script.replace(" | ", "|")
-            label = button("idea_" + name, data, script=script)
-            if result_kind:
-                label["text"] = strings.t(lang, "next_pass", idea=label["text"])
-            rows.append([label])
+            data = "g:" + script.replace(" | ", "|")
+            rows.append([button("idea_" + name, data, script=script)])
     more = profile.button(1 - page) if profile else "analyse"
-    rows.append([button("btn_next_more" if result_kind else "btn_more", prefix + more),
-                 button("btn_commands", "cm")])
+    rows.append([button("btn_more", more), button("btn_commands", "cm")])
     return json.dumps({"inline_keyboard": rows})
 
 
@@ -430,12 +428,19 @@ class Bot:
         if use_result:
             data = data.removeprefix("next:")
         bound_source = shown if use_result else shown.get("reply_to_message")
-        if data in ("styles", "analyse") or (data or "").startswith(("more:", "recipe:", "ideas:", "g:", "edit:")):
+        if data == "analyse":  # fresh detection on whatever pass renders next
+            fresh = bound_source if use_result else (bound_source or self.remembered(chat))
+            if not fresh or not any(self.source_of(fresh)):
+                self.say(chat, strings.t(lang, "no_longer_have"))
+                return
+            self.enqueue(chat, fresh, [], "detect", "video" not in shown, [], lang, "analyse")
+            return
+        if data == "styles" or (data or "").startswith(("more:", "recipe:", "ideas:", "g:", "edit:")):
             kind, link = self.source_of(bound_source or {})
             if not (kind or link):
                 self.say(chat, strings.t(lang, "no_longer_have"))
                 return
-            if data in ("styles", "analyse") or data.startswith(("more:", "recipe:")):
+            if data == "styles" or data.startswith(("more:", "recipe:")):
                 self.enqueue(chat, bound_source, [], "suggest", True, [], lang, None)
                 return
             if data.startswith("ideas:"):
@@ -546,6 +551,11 @@ class Bot:
                          reply_to=msg["message_id"], markup=recipe_keyboard(lang, profile))
                 self.quietly("deleteMessage", {"chat_id": chat, "message_id": status_id})
                 return "ideas"
+            if mode == "detect":  # fresh rhythm detection on this pass's actual input
+                status("analysing_source")
+                profile = source_profile(src)
+                words = suggestions.scripts(profile)[0][1].split(" | ")
+                mode = "script"
             out, as_kind, used, notes = make_mix(src, words, mode, not audio_only, kind == "voice", work, status)
             if out.stat().st_size > OUT_LIMIT:
                 raise Refused("too_big_result")
@@ -554,15 +564,11 @@ class Bot:
                 notes.append(("skipped_short", {"words": " ".join(dropped)[:150]}))
             if notes:
                 caption += "\n(" + "; ".join(strings.t(lang, key, **names) for key, names in notes) + ")"
-            try:
-                profile = source_profile(out)
-            except (Refused, subprocess.TimeoutExpired):
-                profile = None
             status("sending")
             delivered = self.api(
                 "send" + as_kind.capitalize(),
                 {"chat_id": chat, "caption": caption[:1000], "reply_to_message_id": msg["message_id"],
-                 "allow_sending_without_reply": "true", "reply_markup": recipe_keyboard(lang, profile, result_kind=as_kind)},
+                "allow_sending_without_reply": "true", "reply_markup": recipe_keyboard(lang, None, result_kind=as_kind)},
                 (as_kind, out), timeout=600,
             )
             try:
