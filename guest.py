@@ -25,6 +25,7 @@ class Guest(bot.Bot):
         self.pending = 0
         self.jobs = queue.Queue()
         self.data_ready = False
+        self.epoch = {}
         self.output_cache = OutputCache()
         self.state.setdefault("media", {})
 

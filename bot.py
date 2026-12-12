@@ -249,6 +249,7 @@ class Bot:
         self.jobs = queue.Queue()
         self.pending = 0  # jobs queued or rendering; memory only
         self.last = {}  # chat id -> (time, message with the source); memory only
+        self.epoch = {}  # chat id -> chain generation; a new upload starts a new chain
         self.lock = threading.Lock()
         self.output_cache = OutputCache()
         self.data = BotData(Path(os.environ.get("GK_BOT_STATE", DEFAULT_DIR)))
@@ -397,6 +398,8 @@ class Bot:
             self.count("source", kind or "link")
             with self.lock:
                 self.last[chat] = (time.time(), msg)
+                self.epoch[chat] = self.epoch.get(chat, 0) + 1
+            self.output_cache.drop(chat)
             if words or "amc" in text.lower().split():
                 self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
@@ -405,8 +408,8 @@ class Bot:
         replied = msg.get("reply_to_message")
         source = replied if replied and any(self.source_of(replied)) else self.remembered(chat)
         if words or wants_audio_only(text):
-            if source:
-                self.enqueue(chat, source, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
+            if source or self.remembered(chat):
+                self.enqueue_follow(chat, source, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
                 self.say(chat, strings.t(lang, "nice_command"))
         else:
@@ -429,11 +432,11 @@ class Bot:
             data = data.removeprefix("next:")
         bound_source = shown if use_result else shown.get("reply_to_message")
         if data == "analyse":  # fresh detection on whatever pass renders next
-            fresh = bound_source if use_result else (bound_source or self.remembered(chat))
-            if not fresh or not any(self.source_of(fresh)):
+            anchor = bound_source if use_result else (bound_source or self.remembered(chat))
+            if not anchor or not any(self.source_of(anchor)):
                 self.say(chat, strings.t(lang, "no_longer_have"))
                 return
-            self.enqueue(chat, fresh, [], "detect", "video" not in shown, [], lang, "analyse")
+            self.enqueue_follow(chat, anchor, [], "detect", "video" not in shown, [], lang, "analyse")
             return
         if data == "styles" or (data or "").startswith(("more:", "recipe:", "ideas:", "g:", "edit:")):
             kind, link = self.source_of(bound_source or {})
@@ -441,7 +444,7 @@ class Bot:
                 self.say(chat, strings.t(lang, "no_longer_have"))
                 return
             if data == "styles" or data.startswith(("more:", "recipe:")):
-                self.enqueue(chat, bound_source, [], "suggest", True, [], lang, None)
+                self.enqueue_follow(chat, bound_source, [], "suggest", True, [], lang, None)
                 return
             if data.startswith("ideas:"):
                 found = suggestions.decode_button(data)
@@ -449,24 +452,28 @@ class Bot:
                     return
                 profile, page = found
                 self.say(chat, strings.t(lang, "more_ideas"), reply_to=bound_source["message_id"],
-                         markup=recipe_keyboard(lang, profile, page))
+                         markup=recipe_keyboard(lang, profile, page, result_kind="audio" if use_result else None))
                 self.count("entry", "more")
                 return
             if data.startswith("g:"):
                 found = commands.script_words("gk: " + data[2:])
                 if found and not found[1]:
-                    choice = "gk_chain" if (bound_source.get("from") or {}).get("is_bot") else "gk_intro"
-                    self.enqueue(chat, bound_source, found[0], "script", False, [], lang, choice)
+                    is_bot = (bound_source.get("from") or {}).get("is_bot")
+                    choice = "gk_chain" if is_bot else "gk_intro"
+                    if is_bot or self._has_chain(chat):
+                        self.enqueue_follow(chat, bound_source, found[0], "script", False, [], lang, choice)
+                    else:
+                        self.enqueue(chat, bound_source, found[0], "script", False, [], lang, choice)
                 return
             first = (shown.get("caption") or "").split("\n")[0]
             found = commands.script_words(first)
             edit = script_edit(found[0]) if found and first.startswith("gk: ") else None
             if edit and data == "edit:" + edit[0]:
-                self.enqueue(chat, bound_source, [*found[0], edit[1]], "script", "video" not in shown,
+                self.enqueue_follow(chat, bound_source, [*found[0], edit[1]], "script", "video" not in shown,
                              [], lang, "gk_edit")
             return
-        source = bound_source or self.remembered(chat)
-        if not source:
+        anchor = bound_source or self.remembered(chat)
+        if not anchor:
             self.say(chat, strings.t(lang, "no_longer_have"))
             return
         first = (shown.get("caption") or "").split("\n")[0]
@@ -479,7 +486,7 @@ class Bot:
                 return
             words = found[0] if data == "au" else [w for w in found[0] if w.split()[0].lower() != "seed"]
             audio_only = data == "au" or (data == "ag" and "video" not in shown)
-            self.enqueue(chat, source, words, "script", audio_only, [], lang, data)
+            self.enqueue_follow(chat, anchor, words, "script", audio_only, [], lang, data)
             return
         said = re.search(r"amc (.*)", shown.get("caption") or "")
         said = said.group(1) if said else ""
@@ -498,15 +505,20 @@ class Bot:
             words, _, mode = commands.read(" ".join(STYLES[data]))
         else:
             return
-        self.enqueue(chat, source, words, mode, audio_only, [], lang, data)
+        self.enqueue_follow(chat, anchor, words, mode, audio_only, [], lang, data)
 
     def guide(self, lang):
         return strings.t(lang, "guide", patterns=" · ".join(commands.PATTERNS[:12]))
 
-    def enqueue(self, chat, msg, words, mode, audio_only, dropped, lang, choice):
+    def _has_chain(self, chat):
+        with self.lock:
+            return bool(self.output_cache._peek(chat)) or chat in self.last
+
+    def enqueue(self, chat, msg, words, mode, audio_only, dropped, lang, choice, follow=False):
         with self.lock:
             total = self.pending
             self.pending += 1
+            epoch = self.epoch.get(chat, 0)
         note = strings.t(lang, "skipped", words=" ".join(dropped)[:200]) if dropped else ""
         waiting = (strings.t(lang, "in_queue", ahead=total) if total else strings.t(lang, "starting"))
         try:
@@ -517,15 +529,19 @@ class Bot:
         requested = time.time()
         with self.lock:
             self.last[chat] = (requested, msg)
-        self.jobs.put((chat, msg, words, mode, audio_only, dropped, status, lang, requested))
+        self.jobs.put((chat, msg, words, mode, audio_only, dropped, status, lang, requested, epoch, follow))
         if choice:
             self.count("choice", choice)
+
+    def enqueue_follow(self, chat, msg, words, mode, audio_only, dropped, lang, choice):
+        """Queue a pass after this chat's latest mix, whatever message was tapped."""
+        self.enqueue(chat, msg, words, mode, audio_only, dropped, lang, choice, follow=True)
 
     def finish_job(self):
         with self.lock:
             self.pending -= 1
 
-    def work(self, chat, msg, words, mode, audio_only, dropped, status_id, lang, requested):
+    def work(self, chat, msg, words, mode, audio_only, dropped, status_id, lang, requested, epoch=0, follow=False):
         def status(key):  # a strings.TEXT key: the job's progress line, in the sender's language
             self.quietly("editMessageText", {"chat_id": chat, "message_id": status_id,
                                              "text": strings.t(lang, key)})
@@ -534,15 +550,15 @@ class Bot:
         with tempfile.TemporaryDirectory(prefix="gkbot-") as tmp:
             work = Path(tmp)
             status("getting_file" if kind else "downloading_link")
-            if kind:
-                meta = msg[kind]
-                if (msg.get("from") or {}).get("is_bot"):
-                    src = self.output_cache.get(chat, work / "previous.bin")
-                    if src is None:
-                        src = self.fetch_file(meta, work)
-                else:
-                    src = self.fetch_file(meta, work)
-            else:
+            src = None
+            if follow:
+                # Sequential chain: read the output of the previous pass in this
+                # chat (queued ahead of us, so single-worker order guarantees it
+                # already ran). Only fall back to the tapped message on a miss.
+                src = self.output_cache.get(chat, work / "previous.bin")
+            if src is None and kind:
+                src = self.fetch_file(msg[kind], work)
+            if src is None:
                 src = fetch_link(link, work, audio_only)
             if mode == "suggest":
                 status("analysing_source")
@@ -571,10 +587,11 @@ class Bot:
                 "allow_sending_without_reply": "true", "reply_markup": recipe_keyboard(lang, None, result_kind=as_kind)},
                 (as_kind, out), timeout=600,
             )
-            try:
-                self.output_cache.put(chat, out)
-            except OSError:
-                print("bot cache: could not keep the last result", file=sys.stderr, flush=True)
+            if self.epoch.get(chat, 0) == epoch:
+                try:
+                    self.output_cache.put(chat, out)
+                except OSError:
+                    print("bot cache: could not keep the last result", file=sys.stderr, flush=True)
             with self.lock:
                 current = self.last.get(chat)
                 if current is None or current[0] == requested:

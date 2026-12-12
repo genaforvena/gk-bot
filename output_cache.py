@@ -34,6 +34,17 @@ class OutputCache:
         with self.lock:
             self._expire()
 
+    def drop(self, chat):
+        with self.lock:
+            self._expire()
+            if chat in self.entries:
+                self.forget(chat)
+
+    def _peek(self, chat):
+        with self.lock:
+            self._expire()
+            return self.entries.get(chat)
+
     def put(self, chat, result):
         size = result.stat().st_size
         if size > self.limit:

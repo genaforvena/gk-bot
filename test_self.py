@@ -101,6 +101,8 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot = bot.Bot.__new__(bot.Bot)
         self.bot.lock = bot.threading.Lock()
         self.bot.last = {}
+        self.bot.epoch = {}
+        self.bot.output_cache = OutputCache(ttl=60, limit=1000)
         self.bot.count = Mock()
         self.bot.say = Mock()
         self.bot.quietly = Mock()
@@ -156,14 +158,14 @@ class RecipeMenuTests(unittest.TestCase):
             with self.subTest(callback=callback):
                 self.bot.enqueue.reset_mock()
                 self.press(callback, reply_to_message=self.source)
-                self.bot.enqueue.assert_called_once_with(123, self.source, [], "suggest", True, [], "en", None)
+                self.bot.enqueue.assert_called_once_with(123, self.source, [], "suggest", True, [], "en", None, follow=True)
 
     def test_recipe_targets_its_original_source_after_new_upload(self):
         self.bot.on_message({**self.source, "message_id": 43})
         self.bot.enqueue.reset_mock()
         self.press("g:slice *2 env 44|grid 2|pick random", reply_to_message=self.source)
         self.bot.enqueue.assert_called_once_with(123, self.source, ["slice *2 env 44", "grid 2", "pick random"],
-                                                 "script", False, [], "en", "gk_intro")
+                                                 "script", False, [], "en", "gk_intro", follow=True)
 
     def test_missing_original_source_does_not_render_newest_upload(self):
         self.bot.on_message(self.source)
@@ -178,7 +180,7 @@ class RecipeMenuTests(unittest.TestCase):
         words = ["seed 17", *script.split(" | ")]
         self.press("edit:backwards", caption="gk: " + " | ".join(words), reply_to_message=self.source)
         self.bot.enqueue.assert_called_once_with(123, self.source, [*words, "backwards 0.25"],
-                                                 "script", True, [], "en", "gk_edit")
+                                                 "script", True, [], "en", "gk_edit", follow=True)
 
     def test_next_pass_detects_fresh_on_the_returned_file(self):
         result = {"audio": {"file_id": "returned"}, "message_id": 45, "from": {"is_bot": True},
@@ -232,6 +234,7 @@ class OutputCacheTests(unittest.TestCase):
         harness.last = {}
         harness.count = Mock()
         harness.output_cache = OutputCache(ttl=60, limit=100)
+        harness.epoch = {}
         self.addCleanup(harness.output_cache.directory.cleanup) if harness.output_cache.directory else None
         with TemporaryDirectory() as temp:
             original = Path(temp) / "orig.bin"
@@ -255,7 +258,7 @@ class OutputCacheTests(unittest.TestCase):
                  patch.object(bot, "source_profile", lambda p: None):
                 result = harness.work(123, {"message_id": 7, "from": {"is_bot": True},
                                            "audio": {"file_id": "older", "file_size": 999}},
-                                      [], "rw", True, [], 1, "en", 0.0)
+                                      [], "rw", True, [], 1, "en", 0.0, 0, True)
             self.assertEqual(result, "audio")
             self.assertEqual(seen["src_bytes"], b"cached-result")
 
@@ -265,6 +268,7 @@ class OutputCacheTests(unittest.TestCase):
         harness.last = {}
         harness.count = Mock()
         harness.output_cache = OutputCache(ttl=60, limit=100)
+        harness.epoch = {}
         with TemporaryDirectory() as temp:
             cached = Path(temp) / "cached.bin"
             cached.write_bytes(b"cached-result")
@@ -287,11 +291,49 @@ class OutputCacheTests(unittest.TestCase):
                  patch.object(bot, "source_profile", fake_profile):
                 result = harness.work(123, {"message_id": 7, "from": {"is_bot": True},
                                            "audio": {"file_id": "older", "file_size": 999}},
-                                      [], "detect", True, [], 1, "en", 0.0)
+                                      [], "detect", True, [], 1, "en", 0.0, 0, True)
             self.assertEqual(result, "audio")
             self.assertEqual(profiled, [b"cached-result"])
             self.assertEqual(mixed["mode"], "script")
             self.assertEqual(mixed["words"], suggestions.scripts(suggestions.Profile(3, 44, 1))[0][1].split(" | "))
+
+
+    def test_four_follow_jobs_each_consume_previous_output(self):
+        harness = bot.Bot.__new__(bot.Bot)
+        harness.lock = bot.threading.Lock()
+        harness.last = {}
+        harness.epoch = {}
+        harness.count = Mock()
+        harness.output_cache = OutputCache(ttl=60, limit=10_000)
+        self.addCleanup(harness.output_cache.directory.cleanup) if harness.output_cache.directory else None
+        taps = []
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            harness.say = Mock(return_value={"message_id": 9})
+            harness.quietly = Mock()
+            harness.fetch_file = Mock(side_effect=AssertionError("follow jobs must not fetch"))
+            counter = {"n": 0}
+            def fake_api(method, fields=None, upload=None, timeout=120):
+                counter["n"] += 1
+                return {"audio": {"file_id": f"r{counter['n']}"}, "message_id": 50 + counter["n"]}
+            harness.api = fake_api
+            def fake_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None):
+                taps.append(Path(src).read_bytes())
+                out = work / "out.mp3"
+                out.write_bytes(f"pass-{len(taps)}".encode())
+                return out, "audio", ["seed 1"], []
+            with patch.object(bot, "make_mix", fake_mix), \
+                 patch.object(bot, "source_profile", lambda p: None):
+                # first pass anchored to the user upload, then four follows
+                first = root / "upload.bin"
+                first.write_bytes(b"pass-0")
+                harness.output_cache.put(123, first)
+                self.addCleanup(harness.output_cache.directory.cleanup)
+                for i in range(4):
+                    tap = {"message_id": 7 + i, "from": {"is_bot": True},
+                           "audio": {"file_id": "older", "file_size": 999}}
+                    harness.work(123, tap, [], "rw", True, [], 1, "en", float(i), 0, True)
+            self.assertEqual(taps, [b"pass-0", b"pass-1", b"pass-2", b"pass-3"])
 
 
 class TimelineTests(unittest.TestCase):
@@ -325,6 +367,7 @@ class QueueTests(unittest.TestCase):
         self.bot.jobs = bot.queue.Queue()
         self.bot.pending = 0
         self.bot.last = {}
+        self.bot.epoch = {}
         self.bot.say = Mock(return_value={"message_id": 1})
         self.bot.count = Mock()
 
