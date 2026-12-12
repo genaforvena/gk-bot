@@ -668,7 +668,10 @@ class Bot:
         return as_kind
 
     def report(self, chat, error, lang="en"):
+        import traceback
         print(f"job error: {type(error).__name__}", file=sys.stderr, flush=True)  # no user content in logs
+        if not isinstance(error, Refused):
+            traceback.print_exception(error)
         if chat:
             text = error.text(lang) if isinstance(error, Refused) else strings.t(lang, "failed")
             self.quietly("sendMessage", {"chat_id": chat, "text": "😕 " + text})
