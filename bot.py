@@ -191,12 +191,33 @@ def surprise():
     return words + (["s", random.choice(["0.85", "1.15"])] if random.random() < 0.3 else [])
 
 
+def make_random_command():
+    """A fresh random `gk:` script, for editing before sending.
+
+    script_words() must accept every statement with nothing dropped, so the
+    draft can be sent as-is or tweaked and still parse.
+    """
+    for _ in range(40):
+        profile = suggestions.Profile(random.randint(1, 4), random.randint(32, 56),
+                                      random.randint(0, 1), random.randint(1, 3))
+        page = random.randint(0, 1)
+        options = suggestions.scripts(profile, page)
+        script = options[random.randrange(len(options))][1]
+        text = "gk: " + script
+        found = commands.script_words(text)
+        if found and not found[1]:
+            return text
+    return "gk: slice *2 env 44 | grid 2 fill | pick random"
+
+
 def style_keyboard(lang):
     ids = list(STYLES)
     rows = [[{"text": strings.t(lang, "style_" + i), "callback_data": i} for i in ids[n:n + 2]]
             for n in range(0, len(ids), 2)]
     rows.append([{"text": strings.t(lang, "btn_sound"), "callback_data": "au"},
                  {"text": strings.t(lang, "btn_commands"), "callback_data": "cm"}])
+    draft = make_random_command()
+    rows.append([{"text": strings.t(lang, "btn_random"), "copy_text": {"text": draft}}])
     return json.dumps({"inline_keyboard": rows})
 
 
@@ -224,15 +245,27 @@ def script_edit(words):
     return None
 
 
+def suggestion_script(profile, name, page=0):
+    """The script for a named suggestion on that page, or None."""
+    return next((script for key, script in suggestions.scripts(profile, page) if key == name), None)
+
+
 def recipe_keyboard(lang, profile, page=0, result_kind=None):
     def button(label, data, **names):
         return {"text": strings.t(lang, label, **names), "callback_data": data}
 
     if result_kind:
-        return json.dumps({"inline_keyboard": [
-            [button("btn_again", "ag"), button("btn_sound", "au")],
-            [button("btn_next_more", "next:analyse"), button("btn_commands", "cm")],
-        ]})
+        rows = [[button("btn_again", "ag"), button("btn_sound", "au")]]
+        if profile:
+            for name, script in suggestions.scripts(profile, page):
+                label = button("idea_" + name, "", script=script)
+                label["text"] = strings.t(lang, "next_pass", idea=label["text"])
+                label["callback_data"] = f"next:detect:{name}:{page}"
+                rows.append([label])
+        rows.append([button("btn_next_more", "next:analyse"), button("btn_commands", "cm")])
+        draft = make_random_command()
+        rows.append([{"text": strings.t(lang, "btn_random"), "copy_text": {"text": draft}}])
+        return json.dumps({"inline_keyboard": rows})
     rows = []
     if profile:
         for name, script in suggestions.scripts(profile, page):
@@ -240,6 +273,8 @@ def recipe_keyboard(lang, profile, page=0, result_kind=None):
             rows.append([button("idea_" + name, data, script=script)])
     more = profile.button(1 - page) if profile else "analyse"
     rows.append([button("btn_more", more), button("btn_commands", "cm")])
+    draft = make_random_command()
+    rows.append([{"text": strings.t(lang, "btn_random"), "copy_text": {"text": draft}}])
     return json.dumps({"inline_keyboard": rows})
 
 
@@ -431,6 +466,16 @@ class Bot:
         if use_result:
             data = data.removeprefix("next:")
         bound_source = shown if use_result else shown.get("reply_to_message")
+        if (data or "").startswith("detect:"):
+            parts = data.split(":")
+            if len(parts) == 3 and parts[2].isdigit():
+                anchor = bound_source if use_result else (bound_source or self.remembered(chat))
+                if not anchor or not any(self.source_of(anchor)):
+                    self.say(chat, strings.t(lang, "no_longer_have"))
+                    return
+                self.enqueue_follow(chat, anchor, [f"detect:{parts[1]}:{parts[2]}"], "detect",
+                                    "video" not in shown, [], lang, "analyse")
+            return
         if data == "analyse":  # fresh detection on whatever pass renders next
             anchor = bound_source if use_result else (bound_source or self.remembered(chat))
             if not anchor or not any(self.source_of(anchor)):
@@ -570,7 +615,15 @@ class Bot:
             if mode == "detect":  # fresh rhythm detection on this pass's actual input
                 status("analysing_source")
                 profile = source_profile(src)
-                words = suggestions.scripts(profile)[0][1].split(" | ")
+                name, page = "", 0
+                if words and words[0].startswith("detect:"):
+                    bits = words[0].split(":")
+                    if len(bits) == 3:
+                        name, page = bits[1], int(bits[2])
+                script = suggestion_script(profile, name, page) if name else None
+                if script is None:
+                    script = suggestions.scripts(profile)[0][1]
+                words = script.split(" | ")
                 mode = "script"
             out, as_kind, used, notes = make_mix(src, words, mode, not audio_only, kind == "voice", work, status)
             if out.stat().st_size > OUT_LIMIT:
@@ -580,11 +633,15 @@ class Bot:
                 notes.append(("skipped_short", {"words": " ".join(dropped)[:150]}))
             if notes:
                 caption += "\n(" + "; ".join(strings.t(lang, key, **names) for key, names in notes) + ")"
+            try:  # labels only: tapping re-detects on that pass's actual input
+                out_profile = source_profile(out)
+            except (Refused, subprocess.TimeoutExpired):
+                out_profile = None
             status("sending")
             delivered = self.api(
                 "send" + as_kind.capitalize(),
                 {"chat_id": chat, "caption": caption[:1000], "reply_to_message_id": msg["message_id"],
-                "allow_sending_without_reply": "true", "reply_markup": recipe_keyboard(lang, None, result_kind=as_kind)},
+                "allow_sending_without_reply": "true", "reply_markup": recipe_keyboard(lang, out_profile, result_kind=as_kind)},
                 (as_kind, out), timeout=600,
             )
             if self.epoch.get(chat, 0) == epoch:

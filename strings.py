@@ -21,7 +21,7 @@ TEXT = {
         "How it works\n1. Send audio, a voice note, a video, or a YouTube / SoundCloud link.\n"
         "2. Tap a suggested GK command. The result shows the script, which you can copy and change. For example:\n"
         "   gk: slice *2 env 44 | grid 2 | pick random\n"
-        "3. Tap a button under a result to work on it again. Every button and command continues the chat's latest mix in order — tap four and you get four passes, one after another, on the single latest audio. Reply to a result with a script to do the same. Send a new file to start over.\n\n"
+        "3. Tap a button under a result to work on it again. Every button and command continues the chat's latest mix in order — tap four and you get four passes, one after another, on the single latest audio. Reply to a result with a script to do the same. Send a new file to start over.\nThe 🎲 Random command button copies a fresh gk: script to your clipboard — edit it, paste it here, and send it as a normal follow command. Nothing is queued until you send.\n\n"
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
         "I can receive files up to @MB@ MB (links have no such limit). I render one job at a time. "
@@ -31,7 +31,7 @@ TEXT = {
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
         "2. Нажмите предложенную команду GK. Скрипт из подписи к результату можно скопировать и изменить. Например:\n"
         "   gk: slice *2 env 44 | grid 2 | pick random\n"
-        "3. Нажмите кнопку под результатом, чтобы обработать его ещё раз. Каждая кнопка и команда продолжает последний микс чата по порядку — четыре нажатия дадут четыре прохода подряд на одном последнем аудио. Можно также ответить на результат скриптом. Новый файл начинает цепочку заново.\n\n"
+        "3. Нажмите кнопку под результатом, чтобы обработать его ещё раз. Каждая кнопка и команда продолжает последний микс чата по порядку — четыре нажатия дадут четыре прохода подряд на одном последнем аудио. Можно также ответить на результат скриптом. Новый файл начинает цепочку заново.\nКнопка 🎲 «Случайная команда» копирует свежий скрипт gk: в буфер обмена — отредактируйте его, вставьте сюда и отправьте как обычную следующую команду. Пока что ничего не ставится в очередь.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "
         "Я принимаю файлы до @MB@ МБ (ссылки без такого ограничения). Делаю по одному миксу за раз. "
@@ -122,6 +122,9 @@ TEXT = {
     "btn_commands": ("📖 Commands", "📖 Команды"),
     "btn_more": ("More GK ideas", "Ещё идеи GK"),
     "btn_next_more": ("More for this mix", "Ещё идеи для этого микса"),
+    "next_pass": ("Next pass · {idea}", "Следующий проход · {idea}"),
+    "btn_random": ("🎲 Random command — copy & edit", "🎲 Случайная команда — скопируй и правь"),
+    "random_draft": ("Here's a random command. Copy it, tweak it, then send it as your next message — nothing was queued.", "Вот случайная команда. Скопируй её, поправь и пришли следующим сообщением — ничего не поставлено в очередь."),
     "idea_shuffle": ("Shuffle phrases · {script}", "Перемешать фразы · {script}"),
     "idea_slower": ("Let the sound linger · {script}", "Растянуть звук · {script}"),
     "idea_reverse": ("Play phrases backwards · {script}", "Фразы задом наперёд · {script}"),

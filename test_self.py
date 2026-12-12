@@ -124,6 +124,9 @@ class RecipeMenuTests(unittest.TestCase):
         for profile in (suggestions.Profile(1, 32, 0), suggestions.Profile(4, 56, 1)):
             for page in (0, 1):
                 rows = json.loads(bot.recipe_keyboard("en", profile, page))["inline_keyboard"]
+                # last row is the copy-text generator (no callback_data)
+                self.assertIn("copy_text", rows[-1][0])
+                rows = rows[:-1]
                 for row, (_, script) in zip(rows[:-1], suggestions.scripts(profile, page)):
                     button = row[0]
                     self.assertTrue(button["text"].endswith(script))
@@ -132,8 +135,14 @@ class RecipeMenuTests(unittest.TestCase):
                                      (script.split(" | "), []))
                 result = json.loads(bot.recipe_keyboard("en", profile, page, "audio"))["inline_keyboard"]
                 flat = [item for row in result for item in row]
-                self.assertTrue(all(len(item["callback_data"].encode()) <= 64 for item in flat))
-                self.assertEqual([item["callback_data"] for item in flat], ["ag", "au", "next:analyse", "cm"])
+                callbacks = [item["callback_data"] for item in flat if "callback_data" in item]
+                self.assertTrue(all(len(c.encode()) <= 64 for c in callbacks))
+                expected_detects = [f"next:detect:{key}:{page}" for key, _ in suggestions.scripts(profile, page)]
+                self.assertEqual(callbacks, ["ag", "au", *expected_detects, "next:analyse", "cm"])
+                copies = [item["copy_text"]["text"] for item in flat if "copy_text" in item]
+                self.assertEqual(len(copies), 1)
+                self.assertTrue(copies[0].startswith("gk: "))
+                self.assertIsNotNone(commands.script_words(copies[0]))
 
     def test_new_source_queues_audio_analysis(self):
         self.bot.on_message(self.source)
@@ -143,13 +152,14 @@ class RecipeMenuTests(unittest.TestCase):
     def test_more_ideas_keeps_the_source_and_shows_other_scripts(self):
         profile = suggestions.Profile(3, 48, 0)
         first = json.loads(bot.recipe_keyboard("en", profile))["inline_keyboard"]
-        self.press(first[-1][0]["callback_data"], reply_to_message=self.source)
+        more_button = next(b for row in first for b in row if b.get("callback_data", "").startswith("ideas:"))
+        self.press(more_button["callback_data"], reply_to_message=self.source)
         second = json.loads(self.bot.say.call_args.kwargs["markup"])["inline_keyboard"]
-        first_ids = {row[0]["callback_data"] for row in first[:-1]}
-        second_ids = {row[0]["callback_data"] for row in second[:-1]}
-        self.assertEqual(len(first_ids), 2)
-        self.assertEqual(len(second_ids), 4)
-        self.assertFalse(first_ids & second_ids)
+        first_ids = {b["callback_data"] for row in first for b in row if "callback_data" in b}
+        second_ids = {b["callback_data"] for row in second for b in row if "callback_data" in b}
+        self.assertEqual(len(first_ids), 4)
+        self.assertEqual(len(second_ids), 6)
+        self.assertFalse((first_ids & second_ids) - {"cm"})  # ideas differ; Commands shared
         self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
         self.bot.enqueue.assert_not_called()
 
@@ -293,7 +303,8 @@ class OutputCacheTests(unittest.TestCase):
                                            "audio": {"file_id": "older", "file_size": 999}},
                                       [], "detect", True, [], 1, "en", 0.0, 0, True)
             self.assertEqual(result, "audio")
-            self.assertEqual(profiled, [b"cached-result"])
+            # execution profiles the input; the result menu profiles the output for labels
+            self.assertEqual(profiled, [b"cached-result", b"rendered"])
             self.assertEqual(mixed["mode"], "script")
             self.assertEqual(mixed["words"], suggestions.scripts(suggestions.Profile(3, 44, 1))[0][1].split(" | "))
 
