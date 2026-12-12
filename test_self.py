@@ -103,12 +103,13 @@ class RecipeMenuTests(unittest.TestCase):
         self.assertEqual(bot.recipe_ids({}, None), ("tresillo", "cuts"))
         for recipe in bot.RECIPES.values():
             self.assertEqual(commands.script_words("gk: " + recipe), (recipe.split(" | "), []))
+            self.assertNotRegex(recipe, r"\bslice\s+\d")
 
     def test_menu_shows_the_script_each_recipe_runs(self):
         self.bot.on_message(self.source)
         markup = self.bot.say.call_args.kwargs["markup"]
         rows = json.loads(markup)["inline_keyboard"]
-        self.assertEqual(rows[0][0]["callback_data"], "recipe:tresillo")
+        self.assertEqual(rows[0][0]["callback_data"], "recipe:2:tresillo")
         self.assertTrue(rows[0][0]["text"].endswith(bot.RECIPES["tresillo"]))
         self.assertEqual(rows[-1][0]["callback_data"], "more:tresillo,sparse")
         self.assertEqual(rows[-1][0]["text"], "More GK ideas")
@@ -127,7 +128,7 @@ class RecipeMenuTests(unittest.TestCase):
         self.assertEqual(len(first_ids), 3)
         self.assertEqual(len(second_ids), 3)
         self.assertFalse(first_ids & second_ids)
-        self.assertFalse(second_ids & {"recipe:tresillo", "recipe:sparse"})
+        self.assertFalse(second_ids & {"recipe:2:tresillo", "recipe:2:sparse"})
         self.bot.enqueue.assert_not_called()
 
     def test_old_all_styles_button_opens_more_ideas(self):
@@ -138,23 +139,30 @@ class RecipeMenuTests(unittest.TestCase):
 
     def test_recipe_targets_its_original_source_after_new_upload(self):
         self.bot.on_message({**self.source, "message_id": 43})
-        self.press("recipe:tresillo", reply_to_message=self.source)
+        self.press("recipe:2:tresillo", reply_to_message=self.source)
         self.bot.enqueue.assert_called_once_with(123, self.source, bot.RECIPES["tresillo"].split(" | "),
                                                  "script", False, [], "en", "gk_intro")
 
     def test_missing_original_source_does_not_render_newest_upload(self):
         self.bot.on_message(self.source)
-        self.press("recipe:tresillo")
+        self.press("recipe:2:tresillo")
         self.bot.enqueue.assert_not_called()
         self.bot.say.assert_called_with(123, strings.t("en", "no_longer_have"))
 
+    def test_old_recipe_button_refreshes_the_original_source_without_rendering(self):
+        self.bot.on_message({**self.source, "message_id": 43})
+        self.press("recipe:pulse", reply_to_message=self.source)
+        self.bot.enqueue.assert_not_called()
+        self.assertEqual(self.bot.say.call_args.args[1], strings.t("en", "recipes_updated"))
+        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
+
     def test_follow_up_preserves_seed_and_changes_one_operator(self):
-        words = ["seed 17", "slice 180", "euclid 3 8"]
+        words = ["seed 17", "slice /3", "euclid 3 8"]
         markup = bot.recipe_keyboard("en", ("pulse", "slow"), "audio", words)
         rows = json.loads(markup)["inline_keyboard"]
         ids = [button["callback_data"] for row in rows for button in row]
         self.assertIn("edit:backwards", ids)
-        self.assertNotIn("recipe:pulse", ids)
+        self.assertNotIn("recipe:2:pulse", ids)
         self.press("edit:backwards", caption="gk: " + " | ".join(words), reply_to_message=self.source)
         self.bot.enqueue.assert_called_once_with(123, self.source, [*words, "backwards 0.25"],
                                                  "script", True, [], "en", "gk_edit")

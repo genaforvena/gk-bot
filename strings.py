@@ -20,7 +20,7 @@ TEXT = {
     "help": (
         "How it works\n1. Send audio, a voice note, a video, or a YouTube / SoundCloud link.\n"
         "2. Tap a suggested GK command. The result shows the script, which you can copy and change. For example:\n"
-        "   gk: grid 2 | pick random | backwards 0.2  or  slice 250 | euclid 3 8 | stretch 0.5\n"
+        "   gk: grid 2 | pick random | backwards 0.2  or  slice /2 | euclid 3 8 | stretch 0.5\n"
         "3. Try a small edit under a script result, or tap 🔁 for another take. More GK ideas offers other scripts to try.\n\n"
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
@@ -30,7 +30,7 @@ TEXT = {
         "I remember your last source for an hour, in memory only. /suggest shares your idea with the GK team for up to 30 days.\nCode: github.com/genaforvena/grainneukeln",
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
         "2. Нажмите предложенную команду GK. Скрипт из подписи к результату можно скопировать и изменить. Например:\n"
-        "   gk: grid 2 | pick random | backwards 0.2  или  slice 250 | euclid 3 8 | stretch 0.5\n"
+        "   gk: grid 2 | pick random | backwards 0.2  или  slice /2 | euclid 3 8 | stretch 0.5\n"
         "3. Под результатом работы скрипта можно попробовать предложенное изменение или нажать 🔁 для новой версии. «Ещё идеи GK» покажет другие скрипты.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "
@@ -41,8 +41,9 @@ TEXT = {
     ),
     "guide": (
         "Send a source, then reply with a GK script or put it in the caption. The bars separate the steps.\n"
-        "gk: slice 180 | euclid 3 8\n"
-        "This uses 180 ms grains and places three hits across eight steps. Add | stretch 0.8 to slow the rhythm.\n\n"
+        "gk: slice /3 | euclid 3 8\n"
+        "GK finds the beat in your source. slice /3 makes each grain a third of a beat, and euclid 3 8 "
+        "places three hits across eight steps. Add | stretch 0.8 to slow the rhythm.\n\n"
         "You can also use shortcuts or amc commands. Unrecognized words are skipped.\n\n"
         "Easy words\nslow · fast · reverse · chop · glitch · hypnotic · grid · polyrhythm\n"
         "Rhythm names: {patterns} …\n\n"
@@ -52,8 +53,9 @@ TEXT = {
         "Polyrhythm (m poly)\npr 5;4;3\n\nLibrary (m lib)\nsim calm · con jumpy · lk 8 groups\n\n"
         "Repeat a result\nseed 42\n\nExamples\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast",
         "Пришлите источник, затем ответьте на него скриптом GK или добавьте скрипт в подпись. Знак | разделяет шаги.\n"
-        "gk: slice 180 | euclid 3 8\n"
-        "Первые два шага разложат зёрна длиной 180 мс: три удара на восемь долей. Добавьте | stretch 0.8, чтобы замедлить ритм.\n\n"
+        "gk: slice /3 | euclid 3 8\n"
+        "GK находит доли в исходном звуке. slice /3 задаёт длину зерна в треть доли, а euclid 3 8 "
+        "распределяет три удара на восемь шагов. Добавьте | stretch 0.8, чтобы замедлить ритм.\n\n"
         "Можно также использовать простые слова или команды amc. Незнакомые слова пропускаются.\n\n"
         "Простые слова\nslow · fast · reverse · chop · glitch · hypnotic · grid · polyrhythm\n"
         "Названия ритмов: {patterns} …\n\n"
@@ -64,9 +66,11 @@ TEXT = {
         "Повтор результата\nseed 42\n\nПримеры\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast",
     ),
     "pick_style": ("Pick a style:", "Выберите стиль:"),
-    "got_it_pick": ("Try a GK command on this source. You can copy the script from the result and change it.",
-                    "Попробуйте команду GK на этом источнике. Скрипт из подписи к результату можно скопировать и изменить."),
+    "got_it_pick": ("These GK scripts use the beat of your source. Tap one to try it, then copy and change the script from the result.",
+                    "Эти скрипты GK используют доли исходного звука. Нажмите на один из них, а затем скопируйте скрипт из результата и измените его."),
     "more_ideas": ("A few more scripts to try on this source.", "Ещё несколько скриптов для этого источника."),
+    "recipes_updated": ("The examples now size grains to the beat of your source. Try an updated script below.",
+                        "Теперь в примерах длина зерна зависит от темпа источника. Попробуйте обновлённый скрипт."),
     "nice_command": ("Nice command. Now send me the audio, video or link to use it on.",
                      "Хорошая команда. Теперь пришлите аудио, видео или ссылку, к которым её применить."),
     "not_understood": ("I did not understand that. Send audio, video or a link, or see /commands.",

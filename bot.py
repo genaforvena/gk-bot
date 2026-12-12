@@ -34,19 +34,20 @@ STYLES = {  # button id -> amc words (labels: strings.TEXT["style_" + id])
     "rn": None,  # surprise: random words
 }
 RECIPES = {
-    "pulse": "slice 180 | euclid 3 8",
-    "slow": "slice 250 | euclid 3 8 | stretch 0.8",
-    "cuts": "slice 120 | grid 1 | pick random",
-    "reverse": "slice 180 | euclid 3 8 | backwards 0.5",
+    "pulse": "slice /3 | euclid 3 8",
+    "slow": "slice /2 | euclid 3 8 | stretch 0.8",
+    "cuts": "slice /4 | grid 1 | pick random",
+    "reverse": "slice /3 | euclid 3 8 | backwards 0.5",
     "tresillo": "slice /2 | pat tresillo",
     "sparse": "slice /2 | grid 4 | pick random",
-    "pattern": "slice 160 | pat x.xx.x..",
-    "rotate": "slice 200 | pat tresillo rot 1",
-    "poly": "slice 180 | poly 4 against 3",
-    "mirror": "slice 180 | pat tresillo | mirror",
-    "speed": "slice 240 | pat x... cyc 2 | speed 0.75",
-    "layer": 'slice 160 | euclid 3 8 | mix "pat tresillo"',
+    "pattern": "slice /4 | pat x.xx.x..",
+    "rotate": "slice /2 | pat tresillo rot 1",
+    "poly": "slice /3 | poly 4 against 3",
+    "mirror": "slice /3 | pat tresillo | mirror",
+    "speed": "slice /2 | pat x... cyc 2 | speed 0.75",
+    "layer": 'slice /4 | euclid 3 8 | mix "pat tresillo"',
 }
+RECIPE_BUTTON = "recipe:2:"
 SCRIPT_EDITS = {"backwards": "backwards 0.25", "stretch": "stretch 0.8"}
 
 
@@ -254,7 +255,7 @@ def recipe_keyboard(lang, recipes, result_kind=None, used_script=None):
     for name in recipes:
         script = RECIPES[name]
         if script != previous_recipe:
-            rows.append([button("recipe_" + name, "recipe:" + name, script=script)])
+            rows.append([button("recipe_" + name, RECIPE_BUTTON + name, script=script)])
             shown.append(name)
     rows.append([button("btn_more", "more:" + ",".join(shown)), button("btn_commands", "cm")])
     return json.dumps({"inline_keyboard": rows})
@@ -450,10 +451,15 @@ class Bot:
                          markup=recipe_keyboard(lang, random.sample(choices, 3)))
                 self.count("entry", "more")
                 return
-            if data.startswith("recipe:"):
-                recipe = RECIPES.get(data.removeprefix("recipe:"))
+            if data.startswith(RECIPE_BUTTON):
+                recipe = RECIPES.get(data.removeprefix(RECIPE_BUTTON))
                 if recipe:
                     self.enqueue(chat, bound_source, recipe.split(" | "), "script", False, [], lang, "gk_intro")
+                return
+            if data.startswith("recipe:"):
+                if data.removeprefix("recipe:") in RECIPES:
+                    self.say(chat, strings.t(lang, "recipes_updated"), reply_to=bound_source["message_id"],
+                             markup=recipe_keyboard(lang, recipe_ids(bound_source, kind)))
                 return
             first = (shown.get("caption") or "").split("\n")[0]
             found = commands.script_words(first)
