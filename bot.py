@@ -58,9 +58,12 @@ def run(cmd, timeout=600):
 
 
 def probe(path):
-    out = json.loads(run(["ffprobe", "-v", "error", *SAFE_IN, "-show_entries",
-                          "format=duration,format_name:stream=codec_type,channels:stream_disposition=attached_pic",
-                          "-of", "json", path], timeout=60))
+    try:
+        out = json.loads(run(["ffprobe", "-v", "error", *SAFE_IN, "-show_entries",
+                              "format=duration,format_name:stream=codec_type,channels:stream_disposition=attached_pic",
+                              "-of", "json", path], timeout=60))
+    except ValueError:
+        raise Refused("unknown_type") from None
     if not FORMATS & set(out.get("format", {}).get("format_name", "").split(",")):
         raise Refused("unknown_type")
     streams = out.get("streams", [])
@@ -351,7 +354,10 @@ class Bot:
             p = subprocess.run(cmd, input=url, capture_output=True, text=True)
         except OSError as e:
             raise Refused("telegram_error", method=method, description=f"curl: {e.strerror}") from e
-        reply = json.loads(p.stdout or "{}")
+        try:
+            reply = json.loads(p.stdout or "{}")
+        except ValueError:
+            raise Refused("telegram_error", method=method, description="bad reply") from None
         if not reply.get("ok"):
             # The transport's own words when there is no Telegram answer (curl error on stderr, empty body).
             detail = reply.get("description") or (p.stderr or "").strip()[-200:] or "no answer"
@@ -629,7 +635,7 @@ class Bot:
                 name, page = "", 0
                 if words and words[0].startswith("detect:"):
                     bits = words[0].split(":")
-                    if len(bits) == 3:
+                    if len(bits) == 3 and bits[2].isdigit():
                         name, page = bits[1], int(bits[2])
                 script = suggestion_script(profile, name, page) if name else None
                 if script is None:

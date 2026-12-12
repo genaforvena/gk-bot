@@ -12,8 +12,11 @@ def timeline_from_grains(text):
     """rw: gk's grain log (window start_ms length_ms): one grain per window, played back to back."""
     cuts = {}
     for line in text.splitlines():
-        window, start, length = line.split()[:3]
-        cuts.setdefault(int(window), (int(start), int(length)))
+        parts = line.split()[:3]
+        if len(parts) < 3:
+            continue
+        window, start, length = (int(round(float(x))) for x in parts)
+        cuts.setdefault(window, (start, length))
     out, at = [], 0
     for window in sorted(cuts):
         start, length = cuts[window]
@@ -26,7 +29,10 @@ def timeline_from_edits(text):
     """q, poly, lib: gk's edit list (place_ms source_ms reversed); each cut lasts until the next one."""
     rows = []
     for line in text.splitlines():
-        place, start, reverse = (int(x) for x in line.split()[:3])
+        cols = line.split()[:3]
+        if len(cols) < 3:
+            continue
+        place, start, reverse = (int(round(float(x))) for x in cols)
         if not rows or place - rows[-1][0] >= 80:  # layered or very close hits share one picture cut
             rows.append((place, start, reverse == 1))
     gaps = sorted(b[0] - a[0] for a, b in zip(rows, rows[1:]))
