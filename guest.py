@@ -86,7 +86,21 @@ class Guest(bot.Bot):
             index = int(value) - 1
             if not 0 <= index < len(buttons):
                 raise ValueError("Choose a numbered button shown by the bot.")
-            self.on_button({"id": "guest", "message": menu["message"], "data": buttons[index]["callback_data"]})
+            button = buttons[index]
+            # A copy button carries no callback: tapping it in Telegram copies its text, so the
+            # guest sends that text as the message it would have pasted (a suggestion is a script).
+            if "callback_data" not in button:
+                copy = (button.get("copy_text") or {}).get("text")
+                if copy is None:
+                    raise ValueError(f"Button {index + 1} does nothing when tapped.")
+                msg = self.message()
+                msg["text"] = copy
+                try:
+                    self.on_message(msg)
+                except bot.Refused as error:
+                    self.report(1, error)
+            else:
+                self.on_button({"id": "guest", "message": menu["message"], "data": button["callback_data"]})
         else:
             msg = self.message()
             if action == "send":
