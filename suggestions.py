@@ -70,22 +70,79 @@ def analyse(pcm):
     return Profile(beats, fade, int(quiet >= 0.32), accent)
 
 
-def scripts(profile, page=0):
-    """Build complementary edits with timing and fades derived from the source."""
+def _slice_stmt(rng, beats, fade):
+    """One slice statement: length anchored on the measured beats, fade jittered."""
+    span = rng.choice([beats, beats, beats + 1, max(1, beats - 1)])
+    length = rng.choice([f"*{span}", f"/{rng.choice([2, 3, 4])}", f"*{span}"])
+    env = max(32, min(56, fade + rng.randint(-6, 6)))
+    return f"slice {length} env {env}"
+
+
+def _grid_stmt(rng, beats, span):
+    grid = rng.choice([beats, beats, span, 1, 2, 3, 4])
+    return f"grid {grid} fill"
+
+
+def _pick_stmt(rng, gap):
+    return rng.choice(["pick random", "pick random", "pick onset" if gap else "pick random"])
+
+
+def _tail_stmt(rng, profile):
+    """An optional finishing statement, sampled per build."""
+    return rng.choice([
+        f"speed {rng.choice(['0.8', '0.85', '0.9', '1.15', '1.25'])}",
+        "speed 0.85",
+        "backwards",
+        f"backwards {rng.choice(['0.25', '0.5', '0.75'])}",
+        "",
+        "",
+    ])
+
+
+def scripts(profile, page=0, rng=None):
+    """Generate complementary scripts combinatorially from the measured profile.
+
+    Every call samples fresh parts (slice length/env, grid size, pick mode,
+    tail) anchored on the profile's beats/fade/gap, so repeated builds differ
+    instead of repeating fixed templates. Names describe the dominant trait
+    of each generated script.
+    """
+    import random as _random
+    rng = rng or _random
     beats, fade, gap = profile.beats, profile.fade, profile.gap
-    main = f"slice *{beats} env {fade} | grid {beats} fill"
-    rolling = f"slice *{beats + 1} env {fade} | grid {beats + 1} fill"
-    if page == 0:
-        pick = "pick onset" if gap else "pick random"
-        return (
-            ("shuffle", main + " | pick random"),
-            # At 0.85 the extra tail fits inside the two faded edges, even at env 32.
-            ("slower", main + f" | {pick} | speed 0.85"),
-        )
-    reverse_chance = (0.25, 0.5, 0.75)[profile.accent - 1]
-    return (
-        ("reverse", main + " | backwards"),
-        ("longer", rolling + " | pick random"),
-        ("filled", f"slice /3 env {fade} | grid {beats} fill | pick random"),
-        ("partial_reverse", main + f" | pick random | backwards {reverse_chance}"),
-    )
+    out = []
+    seen = set()
+    for _ in range(12):
+        if len(out) >= (2 if page == 0 else 4):
+            break
+        slice_s = _slice_stmt(rng, beats, fade)
+        grid_s = _grid_stmt(rng, beats, beats + 1)
+        parts = [slice_s, grid_s, _pick_stmt(rng, gap)]
+        tail = _tail_stmt(rng, profile)
+        if tail:
+            parts.append(tail)
+        # occasional second slice composes lengths (slice *2 | slice /3 ...)
+        if rng.random() < 0.25:
+            parts.insert(1, _slice_stmt(rng, beats, fade))
+        script = " | ".join(parts)
+        if script in seen:
+            continue
+        seen.add(script)
+        if "backwards" in tail:
+            name = "reverse" if tail == "backwards" else "partial_reverse"
+        elif tail.startswith("speed"):
+            name = "slower" if float(tail.split()[1]) < 1 else "shuffle"
+        else:
+            name = "shuffle"
+        out.append((name, script))
+    # pad with the classic shapes if sampling collided (never expected)
+    classic = [
+        ("shuffle", f"slice *{beats} env {fade} | grid {beats} fill | pick random"),
+        ("slower", f"slice *{beats} env {fade} | grid {beats} fill | pick onset | speed 0.85"),
+    ]
+    for name, script in classic:
+        if len(out) >= (2 if page == 0 else 4):
+            break
+        if script not in seen:
+            out.append((name, script))
+    return tuple(out)

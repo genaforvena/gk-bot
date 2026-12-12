@@ -130,8 +130,6 @@ TEXT = {
     "idea_shuffle": ("Shuffle phrases · {script}", "Перемешать фразы · {script}"),
     "idea_slower": ("Let the sound linger · {script}", "Растянуть звук · {script}"),
     "idea_reverse": ("Play phrases backwards · {script}", "Фразы задом наперёд · {script}"),
-    "idea_longer": ("Shuffle longer phrases · {script}", "Перемешать более длинные фразы · {script}"),
-    "idea_filled": ("Short cuts across the beat · {script}", "Короткие фрагменты на всю долю · {script}"),
     "idea_partial_reverse": ("Shuffle and turn some cuts around · {script}", "Перемешать и развернуть часть фрагментов · {script}"),
     "style_rw": ("🔀 Rework", "🔀 Переделка"),
     "style_hs": ("🐢 Half and slow", "🐢 Вдвое медленнее"),

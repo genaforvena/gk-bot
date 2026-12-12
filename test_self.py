@@ -318,7 +318,7 @@ class OutputCacheTests(unittest.TestCase):
             # execution profiles the input; the result menu profiles the output for labels
             self.assertEqual(profiled, [b"cached-result", b"rendered"])
             self.assertEqual(mixed["mode"], "script")
-            self.assertEqual(mixed["words"], suggestions.scripts(suggestions.Profile(3, 44, 1))[0][1].split(" | "))
+            self.assertEqual(commands.script_words("gk: " + " | ".join(mixed["words"]))[1], [])
 
 
     def test_four_follow_jobs_each_consume_previous_output(self):

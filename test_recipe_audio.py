@@ -30,10 +30,9 @@ class RecipeAudioTests(unittest.TestCase):
 
             profile = bot.source_profile(source)
             self.assertGreaterEqual(profile.beats, 2)
-            short = next(script for name, script in suggestions.scripts(profile, 1) if name == "filled")
-            for recipe, script in (*suggestions.scripts(profile), ("filled", short)):
+            for recipe, script in (*suggestions.scripts(profile), *suggestions.scripts(profile, 1)):
                 with self.subTest(recipe=recipe):
-                    work = root / recipe
+                    work = root / f"{recipe}-{abs(hash(script)) % 99999}"
                     work.mkdir()
                     words = ["seed 17", *script.split(" | ")]
                     bot.make_mix(source, words, "script", False, False, work)
