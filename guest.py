@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import queue
+import shutil
 import subprocess
 import threading
 import time
@@ -23,6 +24,7 @@ class Guest(bot.Bot):
         self.pending = 0
         self.jobs = queue.Queue()
         self.data_ready = False
+        self.state.setdefault("media", {})
 
     def message(self, **fields):
         self.state["sequence"] += 1
@@ -39,13 +41,17 @@ class Guest(bot.Bot):
         if method not in ("sendMessage", "sendAudio", "sendVoice", "sendVideo"):
             return True
         reply = self.message()
-        source = self.state.get("source")
-        if source and fields.get("reply_to_message_id") == source["message_id"]:
-            reply["reply_to_message"] = source
+        source = self.state["media"].get(str(fields.get("reply_to_message_id")))
+        if source:
+            reply["reply_to_message"] = {key: value for key, value in source.items() if key != "reply_to_message"}
         if upload:
             kind, path = upload
             reply.update(caption=fields["caption"])
-            reply[kind] = {}
+            name = f"result-{reply['message_id']}{path.suffix}"
+            shutil.copyfile(path, self.directory / name)
+            reply[kind] = {"file_id": name, "file_size": path.stat().st_size}
+            reply["from"] = {"is_bot": True}
+            self.state["media"][str(reply["message_id"])] = reply
             self.state["renders"] += 1
             self.show(f"[{kind} received, {bot.probe_length(path):.1f} s]\n{reply['caption']}", "render")
         else:
@@ -82,6 +88,7 @@ class Guest(bot.Bot):
                 photo_or_sound = make_fixture(self.directory, kind)
                 msg[kind] = {"file_id": photo_or_sound.name, "duration": 8}
                 self.state["source"] = msg
+                self.state["media"][str(msg["message_id"])] = msg
             else:
                 msg["text"] = "/start" if action == "start" else value
             try:
@@ -97,6 +104,9 @@ class Guest(bot.Bot):
                 self.report(1, error, job[7])
             finally:
                 self.finish_job()
+        current = self.remembered(1)
+        if current:
+            self.state["source"] = current
 
 
 def make_fixture(directory, kind):

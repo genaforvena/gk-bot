@@ -82,12 +82,10 @@ def scripts(profile, page=0):
             # At 0.85 the extra tail fits inside the two faded edges, even at env 32.
             ("slower", main + f" | {pick} | speed 0.85"),
         )
-    slots = ["."] * 4
-    slots[0] = slots[profile.accent] = "x"
-    accents = f"slice *{beats} env {fade} | pat {''.join(slots)} cyc {4 * beats} | pick random"
+    reverse_chance = (0.25, 0.5, 0.75)[profile.accent - 1]
     return (
         ("reverse", main + " | backwards"),
         ("longer", rolling + " | pick random"),
         ("filled", f"slice /3 env {fade} | grid {beats} fill | pick random"),
-        ("accents", accents),
+        ("partial_reverse", main + f" | pick random | backwards {reverse_chance}"),
     )

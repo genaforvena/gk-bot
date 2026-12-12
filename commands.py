@@ -129,7 +129,8 @@ def script_words(text):
             return None
     else:
         words = body.split()
-        if not (words[:1] == ["slice"] or (words[:1] == ["grid"] and words[-1:] == ["fill"])):
+        if not (words[:1] == ["slice"] or (words[:1] == ["grid"] and len(words) > 1
+                                          and (words[1].isdigit() or words[1] == "fill"))):
             return None
     kept, dropped = [], []
     for raw in body[:SCRIPT_MAX_CHARS].split("|"):
@@ -142,3 +143,13 @@ def script_words(text):
         else:
             dropped.append(statement[:40])
     return (kept, dropped) if kept else None
+
+
+def fill_grids(statements):
+    """A plain Telegram grid uses the whole window."""
+    for statement in statements:
+        words = statement.split()
+        if words[0].lower() == "grid" and (len(words) == 1 or (len(words) == 2 and words[1].isdigit())):
+            yield statement + " fill"
+        else:
+            yield statement

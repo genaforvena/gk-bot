@@ -3,13 +3,15 @@
 
 Files beside this script: token (from @BotFather) and gk (binary). Anyone may use it, in private chats only.
 Job files live in a temporary directory. The queue and each chat's last source (for typed commands,
-one hour) live in memory. Only aggregate usage counters and explicit suggestions are kept. Stdlib only;
-shells out to gk, ffmpeg, ffprobe, yt-dlp and curl. One job at a time.
+one hour) live in memory. Large delivered files can be cached briefly for a next pass. Durable state
+is aggregate usage and explicit suggestions. Stdlib only; shells out to gk, ffmpeg, ffprobe, yt-dlp
+and curl. One job at a time.
 """
 import json, os, queue, random, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, urllib.parse
 from pathlib import Path
 
 from bot_data import BotData, DEFAULT_DIR, SUGGESTION_MAX
+from output_cache import OutputCache
 import commands
 import strings
 import suggestions
@@ -117,6 +119,7 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
     grains, outdir = work / "grains.txt", work / "out"
     status("mixing")
     if mode == "script":  # a gk script (commands.script_words): one run; its edit list is the picture
+        words = list(commands.fill_grids(words))
         if not any(w.split()[0].lower() == "seed" for w in words):
             seeded = [f"seed {random.randrange(1, 100000)}", *words]
             if fits_script_menu(seeded):
@@ -221,27 +224,24 @@ def script_edit(words):
     return None
 
 
-def recipe_keyboard(lang, profile, page=0, result_kind=None, used_script=None):
+def recipe_keyboard(lang, profile, page=0, result_kind=None):
     def button(label, data, **names):
         return {"text": strings.t(lang, label, **names), "callback_data": data}
 
     rows = []
+    prefix = "next:" if result_kind else ""
     if result_kind:
         rows.append([button("btn_again", "ag"), button("btn_sound", "au")])
-    previous_recipe = None
-    if used_script:
-        previous_recipe = " | ".join(w for w in used_script if w.split()[0].lower() != "seed")
-        edit = script_edit(used_script)
-        if edit:
-            operator, statement = edit
-            rows.append([button("edit_" + operator, "edit:" + operator, statement=statement)])
     if profile:
         for name, script in suggestions.scripts(profile, page):
-            if script != previous_recipe:
-                data = "g:" + script.replace(" | ", "|")
-                rows.append([button("idea_" + name, data, script=script)])
+            data = prefix + "g:" + script.replace(" | ", "|")
+            label = button("idea_" + name, data, script=script)
+            if result_kind:
+                label["text"] = strings.t(lang, "next_pass", idea=label["text"])
+            rows.append([label])
     more = profile.button(1 - page) if profile else "analyse"
-    rows.append([button("btn_more", more), button("btn_commands", "cm")])
+    rows.append([button("btn_next_more" if result_kind else "btn_more", prefix + more),
+                 button("btn_commands", "cm")])
     return json.dumps({"inline_keyboard": rows})
 
 
@@ -252,6 +252,7 @@ class Bot:
         self.pending = 0  # jobs queued or rendering; memory only
         self.last = {}  # chat id -> (time, message with the source); memory only
         self.lock = threading.Lock()
+        self.output_cache = OutputCache()
         self.data = BotData(Path(os.environ.get("GK_BOT_STATE", DEFAULT_DIR)))
         self.data_poll_at = float("-inf")
         self.data_ready = False
@@ -425,7 +426,10 @@ class Bot:
             self.say(chat, self.guide(lang))
             self.count("entry", "commands")
             return
-        bound_source = shown.get("reply_to_message")
+        use_result = (data or "").startswith("next:")
+        if use_result:
+            data = data.removeprefix("next:")
+        bound_source = shown if use_result else shown.get("reply_to_message")
         if data in ("styles", "analyse") or (data or "").startswith(("more:", "recipe:", "ideas:", "g:", "edit:")):
             kind, link = self.source_of(bound_source or {})
             if not (kind or link):
@@ -446,7 +450,8 @@ class Bot:
             if data.startswith("g:"):
                 found = commands.script_words("gk: " + data[2:])
                 if found and not found[1]:
-                    self.enqueue(chat, bound_source, found[0], "script", False, [], lang, "gk_intro")
+                    choice = "gk_chain" if (bound_source.get("from") or {}).get("is_bot") else "gk_intro"
+                    self.enqueue(chat, bound_source, found[0], "script", False, [], lang, choice)
                 return
             first = (shown.get("caption") or "").split("\n")[0]
             found = commands.script_words(first)
@@ -504,7 +509,10 @@ class Bot:
         except Exception:
             self.finish_job()
             raise
-        self.jobs.put((chat, msg, words, mode, audio_only, dropped, status, lang))
+        requested = time.time()
+        with self.lock:
+            self.last[chat] = (requested, msg)
+        self.jobs.put((chat, msg, words, mode, audio_only, dropped, status, lang, requested))
         if choice:
             self.count("choice", choice)
 
@@ -512,7 +520,7 @@ class Bot:
         with self.lock:
             self.pending -= 1
 
-    def work(self, chat, msg, words, mode, audio_only, dropped, status_id, lang):
+    def work(self, chat, msg, words, mode, audio_only, dropped, status_id, lang, requested):
         def status(key):  # a strings.TEXT key: the job's progress line, in the sender's language
             self.quietly("editMessageText", {"chat_id": chat, "message_id": status_id,
                                              "text": strings.t(lang, key)})
@@ -521,7 +529,17 @@ class Bot:
         with tempfile.TemporaryDirectory(prefix="gkbot-") as tmp:
             work = Path(tmp)
             status("getting_file" if kind else "downloading_link")
-            src = self.fetch_file(msg[kind], work) if kind else fetch_link(link, work, audio_only)
+            if kind:
+                meta = msg[kind]
+                identity = meta.get("file_unique_id") or meta.get("file_id")
+                if meta.get("file_size", 0) > IN_LIMIT and (msg.get("from") or {}).get("is_bot"):
+                    src = self.output_cache.get(chat, identity, work / "previous.bin")
+                    if src is None:
+                        raise Refused("result_expired")
+                else:
+                    src = self.fetch_file(meta, work)
+            else:
+                src = fetch_link(link, work, audio_only)
             if mode == "suggest":
                 status("analysing_source")
                 profile = source_profile(src)
@@ -538,16 +556,27 @@ class Bot:
             if notes:
                 caption += "\n(" + "; ".join(strings.t(lang, key, **names) for key, names in notes) + ")"
             try:
-                profile = source_profile(work / "in.wav")
+                profile = source_profile(out)
             except (Refused, subprocess.TimeoutExpired):
                 profile = None
             status("sending")
-            self.api("send" + as_kind.capitalize(),
-                     {"chat_id": chat, "caption": caption[:1000], "reply_to_message_id": msg["message_id"],
-                      "allow_sending_without_reply": "true",
-                      "reply_markup": recipe_keyboard(lang, profile, result_kind=as_kind,
-                                                      used_script=used if mode == "script" else None)},
-                     (as_kind, out), timeout=600)
+            delivered = self.api(
+                "send" + as_kind.capitalize(),
+                {"chat_id": chat, "caption": caption[:1000], "reply_to_message_id": msg["message_id"],
+                 "allow_sending_without_reply": "true", "reply_markup": recipe_keyboard(lang, profile, result_kind=as_kind)},
+                (as_kind, out), timeout=600,
+            )
+            meta = delivered[as_kind]
+            identity = meta.get("file_unique_id") or meta.get("file_id")
+            if identity and meta.get("file_size", out.stat().st_size) > IN_LIMIT:
+                try:
+                    self.output_cache.put(chat, identity, out)
+                except OSError:
+                    print("bot cache: could not keep a large result", file=sys.stderr, flush=True)
+            with self.lock:
+                current = self.last.get(chat)
+                if current is None or current[0] == requested:
+                    self.last[chat] = (time.time(), delivered)
         self.quietly("deleteMessage", {"chat_id": chat, "message_id": status_id})
         return as_kind
 
@@ -584,6 +613,7 @@ class Bot:
         threading.Thread(target=self.worker, daemon=True).start()
         offset = 0
         while True:
+            self.output_cache.expire()
             try:
                 updates = self.api("getUpdates", {"offset": offset, "timeout": 50,
                                                   "allowed_updates": '["message","callback_query"]'}, timeout=70)

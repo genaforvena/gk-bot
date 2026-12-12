@@ -3,14 +3,15 @@
 Public Telegram bot around `gk`. Local only: not part of the CC0 repository (it uses ffmpeg and yt-dlp).
 
 - Service: `systemctl --user {status,restart} gk-bot` (unit file copied here as `gk-bot.service`).
-- Rules: private chats only; no stored chat IDs, media, URLs or captions from mix jobs; one job at a time;
+- Rules: private chats only; one job at a time;
   sources up to 25 min, first 5 min of video / 10 of audio; never print or commit `token`.
   The queue lives in memory. Systemd restarts the process after failure, and the watcher reports service
   failures even if the restart succeeded. A restart loses pending jobs. Their sources can be submitted again.
 - Scripts: a message that starts with `gk:` or has `|` between statements that start with an operator (grid, slice, pick, euclid, pat, poly, mute, backwards, mirror, mix, speed, snap, stretch, seed) runs through `gk -e`. `commands.script_words` keeps the statements it can send and says which it dropped (the caption shows `gk: ...`); gk drops anything else with a note. Video uses the edit list (`--dump-grains`), like the grid modes.
 - A source sent without a script is queued for analysis. The bot measures activity, attacks and sustained spans in up to 24 seconds of audio. The result determines how many beats each grain spans, its edge fade and how some scripts choose or space grains. Songs and ordinary clips start with multi-beat phrases. GK derives the placement grid from the source at render time. The bot keeps no analysis audio or individual profiles after a job. **More GK ideas** carries just the parameters it needs in the button. Older recipe buttons analyse the original source. `/styles` opens the classic presets.
 - Suggested buttons show the scripts they run. A result can offer one edit while keeping the seed for comparison. Daily aggregate counts track successful menus, recipe taps and edit taps separately from typed scripts.
-- The generated grid recipes use `fill` to cover each window. **More GK ideas** can shuffle third-beat cuts while keeping the beat filled. A bare `slice /3 | slice *2` composes the lengths and renders over a default filled grid.
+- Telegram treats plain script grids as filled grids and prints `fill` in the resulting script. Explicit pattern rests stay available when typed. A bare `slice /3 | slice *2` composes the lengths over a default filled grid.
+- **Next pass** and **More for this mix** use the returned audio or video. Reply with a script or type one after a result to keep working on it. **Retry previous input** reruns the same stage. Telegram supplies smaller delivered files by ID. Videos over Telegram’s fetch limit can use a private temporary cache for about 15 minutes, capped at 120 MB. It is cleared on restart. The bot keeps no mix history on disk.
 - `commands.py` is the forgiving amc reader (the only words that reach gk; no file arguments). `video.py` builds
   the picture frame by frame from `gk --dump-grains`. `art.py` draws avatar.jpg and card.jpg.
 - Isolation: `sandbox.sh` (bwrap). systemd's ProtectHome/PrivateTmp do nothing in user units here; do not

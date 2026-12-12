@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 import bot
 from bot_data import BotData, POLL_MAX_AGE, SUGGESTION_DAYS, SUGGESTION_MAX, USAGE_DAYS, main
 import commands
+from output_cache import OutputCache
 import suggestions
 import strings
 import video
@@ -75,6 +76,12 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.script_words("slice /3 | slice *2"), (["slice /3", "slice *2"], []))
         self.assertIsNone(commands.script_words("grid"))
 
+    def test_bare_telegram_grid_fills_and_explicit_patterns_stay_as_written(self):
+        self.assertEqual(list(commands.fill_grids(["slice /3", "grid 6", "pick random"])),
+                         ["slice /3", "grid 6 fill", "pick random"])
+        self.assertEqual(list(commands.fill_grids(["grid 1 fill", "pat x.x."])),
+                         ["grid 1 fill", "pat x.x."])
+
     def test_bad_statements_are_dropped_and_the_rest_kept(self):
         kept, dropped = commands.script_words("gk: nosuch 3 | grid 1 | evil /etc/passwd")
         self.assertEqual(kept, ["grid 1"])
@@ -121,6 +128,8 @@ class RecipeMenuTests(unittest.TestCase):
                     self.assertLessEqual(len(button["callback_data"].encode()), 64)
                     self.assertEqual(commands.script_words("gk: " + button["callback_data"][2:]),
                                      (script.split(" | "), []))
+                result = json.loads(bot.recipe_keyboard("en", profile, page, "audio"))["inline_keyboard"]
+                self.assertTrue(all(len(item["callback_data"].encode()) <= 64 for row in result for item in row))
 
     def test_new_source_queues_audio_analysis(self):
         self.bot.on_message(self.source)
@@ -161,18 +170,26 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.enqueue.assert_not_called()
         self.bot.say.assert_called_with(123, strings.t("en", "no_longer_have"))
 
-    def test_follow_up_preserves_seed_and_changes_one_operator(self):
+    def test_last_generation_edit_button_still_preserves_seed_on_its_previous_input(self):
         profile = suggestions.Profile(2, 44, 0)
         script = suggestions.scripts(profile)[0][1]
         words = ["seed 17", *script.split(" | ")]
-        markup = bot.recipe_keyboard("en", profile, result_kind="audio", used_script=words)
-        rows = json.loads(markup)["inline_keyboard"]
-        ids = [button["callback_data"] for row in rows for button in row]
-        self.assertIn("edit:backwards", ids)
-        self.assertNotIn("g:" + script.replace(" | ", "|"), ids)
         self.press("edit:backwards", caption="gk: " + " | ".join(words), reply_to_message=self.source)
         self.bot.enqueue.assert_called_once_with(123, self.source, [*words, "backwards 0.25"],
                                                  "script", True, [], "en", "gk_edit")
+
+    def test_next_pass_uses_the_returned_file_even_with_an_original_reply(self):
+        result = {"audio": {"file_id": "returned"}, "message_id": 45, "from": {"is_bot": True},
+                  "reply_to_message": self.source}
+        self.press("next:g:slice /3|grid 1 fill", **result)
+        used = self.bot.enqueue.call_args.args
+        self.assertEqual(used[1]["audio"]["file_id"], "returned")
+        self.assertEqual(used[-1], "gk_chain")
+
+    def test_more_on_result_replies_to_the_returned_file(self):
+        self.press("next:" + suggestions.Profile(3, 42, 0).button(1),
+                   audio={"file_id": "returned"}, message_id=45, reply_to_message=self.source)
+        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 45)
 
     def test_edit_hidden_when_the_script_is_full(self):
         self.assertIsNone(bot.script_edit(["snap"] * commands.SCRIPT_MAX_STATEMENTS))
@@ -184,6 +201,24 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.on_message(source)
         self.bot.enqueue.assert_called_once_with(123, source, ["slice 180", "euclid 3 8"],
                                                  "script", False, [], "en", "amc_script")
+
+
+class OutputCacheTests(unittest.TestCase):
+    def test_large_result_is_private_to_the_chat_and_expires(self):
+        now = Mock(return_value=100.0)
+        cache = OutputCache(ttl=10, limit=12, now=now)
+        with TemporaryDirectory() as temp:
+            source, out = Path(temp) / "source.mp4", Path(temp) / "next.mp4"
+            source.write_bytes(b"audio")
+            cache.put(123, "result", source)
+            self.addCleanup(cache.directory.cleanup)
+            source.unlink()
+            self.assertIsNone(cache.get(456, "result", out))
+            self.assertEqual(cache.get(123, "result", out), out)
+            self.assertEqual(out.read_bytes(), b"audio")
+            now.return_value = 110
+            self.assertIsNone(cache.get(123, "result", out))
+            self.assertFalse(list(Path(cache.directory.name).iterdir()))
 
 
 class TimelineTests(unittest.TestCase):
@@ -216,6 +251,7 @@ class QueueTests(unittest.TestCase):
         self.bot.lock = bot.threading.Lock()
         self.bot.jobs = bot.queue.Queue()
         self.bot.pending = 0
+        self.bot.last = {}
         self.bot.say = Mock(return_value={"message_id": 1})
         self.bot.count = Mock()
 
@@ -280,8 +316,6 @@ class LanguageTests(unittest.TestCase):
         for page in (0, 1):
             for key, _ in suggestions.scripts(suggestions.Profile(2, 44, 0), page):
                 self.assertIn("idea_" + key, strings.TEXT)
-        for key in bot.SCRIPT_EDITS:
-            self.assertIn("edit_" + key, strings.TEXT)
         for key in ("start", "styles", "commands", "help", "suggest"):
             self.assertIn("menu_" + key, strings.TEXT)
 

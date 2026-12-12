@@ -21,7 +21,7 @@ TEXT = {
         "How it works\n1. Send audio, a voice note, a video, or a YouTube / SoundCloud link.\n"
         "2. Tap a suggested GK command. The result shows the script, which you can copy and change. For example:\n"
         "   gk: slice *2 env 44 | grid 2 | pick random\n"
-        "3. Try a small edit under a script result, or tap 🔁 for another take. More GK ideas offers other scripts to try.\n\n"
+        "3. Tap a Next pass button under a result to work on that mix. Reply to it with a script to do the same.\n\n"
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
         "I can receive files up to @MB@ MB (links have no such limit). I render one job at a time. "
@@ -31,7 +31,7 @@ TEXT = {
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
         "2. Нажмите предложенную команду GK. Скрипт из подписи к результату можно скопировать и изменить. Например:\n"
         "   gk: slice *2 env 44 | grid 2 | pick random\n"
-        "3. Под результатом работы скрипта можно попробовать предложенное изменение или нажать 🔁 для новой версии. «Ещё идеи GK» покажет другие скрипты.\n\n"
+        "3. Нажмите «Следующий проход» под результатом, чтобы обработать этот микс. Можно также ответить на него скриптом.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "
         "Я принимаю файлы до @MB@ МБ (ссылки без такого ограничения). Делаю по одному миксу за раз. "
@@ -99,6 +99,8 @@ TEXT = {
                      "Не могу прочитать этот тип файла. Подходят аудио- и видеофайлы."),
     "no_sound": ("There is no sound in that one, and I work from the sound.",
                  "В этом файле нет звука, а я работаю со звуком."),
+    "result_expired": ("This result was too large for me to fetch again after its short cache expired. Send a shorter clip, or choose sound only on the previous pass.",
+                       "Этот результат слишком большой для повторной загрузки, а временная копия уже удалена. Пришлите отрывок короче или выберите «Только звук» на предыдущем проходе."),
     "only_links": ("I only open YouTube and SoundCloud links. Or send the file itself.",
                    "Я открываю только ссылки на YouTube и SoundCloud. Или пришлите сам файл."),
     "link_failed": ("I could not take that link: longer than 25 minutes, live, private or a playlist?",
@@ -117,18 +119,18 @@ TEXT = {
     "tool_failed": ("{tool} could not handle this one.", "{tool} не смог обработать это."),
     "telegram_error": ("Telegram {method}: {description}", "Telegram {method}: {description}"),
     # buttons and style labels
-    "btn_again": ("🔁 Again, new take", "🔁 Ещё раз, новая версия"),
+    "btn_again": ("🔁 Retry previous input", "🔁 Повторить с прежним источником"),
     "btn_sound": ("🎧 Sound only", "🎧 Только звук"),
     "btn_commands": ("📖 Commands", "📖 Команды"),
     "btn_more": ("More GK ideas", "Ещё идеи GK"),
+    "btn_next_more": ("More for this mix", "Ещё идеи для этого микса"),
+    "next_pass": ("Next pass · {idea}", "Следующий проход · {idea}"),
     "idea_shuffle": ("Shuffle phrases · {script}", "Перемешать фразы · {script}"),
     "idea_slower": ("Let the sound linger · {script}", "Растянуть звук · {script}"),
     "idea_reverse": ("Play phrases backwards · {script}", "Фразы задом наперёд · {script}"),
     "idea_longer": ("Shuffle longer phrases · {script}", "Перемешать более длинные фразы · {script}"),
     "idea_filled": ("Short cuts across the beat · {script}", "Короткие фрагменты на всю долю · {script}"),
-    "idea_accents": ("Space out the phrases · {script}", "Оставить паузы между фразами · {script}"),
-    "edit_backwards": ("Reverse some cuts · {statement}", "Часть фрагментов назад · {statement}"),
-    "edit_stretch": ("Slow the rhythm · {statement}", "Замедлить ритм · {statement}"),
+    "idea_partial_reverse": ("Shuffle and turn some cuts around · {script}", "Перемешать и развернуть часть фрагментов · {script}"),
     "style_rw": ("🔀 Rework", "🔀 Переделка"),
     "style_hs": ("🐢 Half and slow", "🐢 Вдвое медленнее"),
     "style_tr": ("🥁 Tresillo", "🥁 Тресильо"),
