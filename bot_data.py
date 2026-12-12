@@ -18,7 +18,7 @@ POLL_MAX_AGE = 900
 EVENTS = {
     "entry": ("welcome", "more", "commands"),
     "source": ("voice", "audio", "video", "video_note", "animation", "document", "link"),
-    "choice": ("rw", "hs", "tr", "bm", "py", "ls", "lc", "rn", "ag", "au",
+    "choice": ("rw", "hs", "tr", "bm", "py", "ls", "lc", "rn", "ag", "au", "analyse",
                "amc_rw", "amc_q", "amc_poly", "amc_lib", "amc_script", "gk_intro", "gk_edit", "gk_chain"),
     "outcome": ("audio", "voice", "video", "ideas", "failed", "queue_full"),
 }
@@ -66,8 +66,9 @@ class BotData:
             db.execute("DELETE FROM suggestions WHERE day <= ?", (day - SUGGESTION_DAYS,))
 
     def count(self, event, label, now):
-        if label not in EVENTS[event]:
-            raise ValueError("unknown usage category")
+        if event not in EVENTS or label not in EVENTS[event]:
+            print(f"bot data: unknown usage category {event}/{label}", file=sys.stderr, flush=True)
+            return
         with closing(self.connect()) as db, db:
             db.execute("""INSERT INTO usage VALUES (?, ?, ?, 1)
                           ON CONFLICT (day, event, label) DO UPDATE SET count = count + 1""",
