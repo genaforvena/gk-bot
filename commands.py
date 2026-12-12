@@ -150,8 +150,8 @@ def script_words(text):
 # that round's actual input before rendering, so the rhythm wobbles round
 # to round. The `;` inside amc values (pr 5;4, c 1,250;5000) is a single
 # semicolon and never splits.
-ROUNDS_MAX = 6
-ROUNDS_MAX_CHARS = 600
+ROUNDS_MAX = 12
+ROUNDS_MAX_CHARS = 1200
 ROUND_SEP = ";;"
 
 

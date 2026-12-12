@@ -95,7 +95,7 @@ class ScriptTests(unittest.TestCase):
                          [("amc", (["m", "poly", "pr", "5;4"], "poly")), ("detect", ("", 0))])
         self.assertIsNone(commands.rounds("plain words no rounds at all"))
         self.assertIsNone(commands.rounds("gk: slice *2 ;; ;; slice /3"))
-        self.assertIsNone(commands.rounds(" ;; ".join(["slice *2"] * 7)))
+        self.assertIsNone(commands.rounds(" ;; ".join(["slice *2"] * 13)))
 
     def test_statement_limit_and_length_limit(self):
         kept, _ = commands.script_words("gk: " + " | ".join(["snap"] * 40))
@@ -150,7 +150,7 @@ class RecipeMenuTests(unittest.TestCase):
                 result = json.loads(bot.recipe_keyboard("en", profile, page, "audio", edit_words=["seed 17", "slice *2 env 44", "grid 2 fill"]))["inline_keyboard"]
                 rflat = [b for row in result for b in row]
                 rcallbacks = [b["callback_data"] for b in rflat if "callback_data" in b]
-                self.assertEqual(rcallbacks, ["ag", "au", "next:analyse", "cm"])
+                self.assertEqual(rcallbacks, ["ag", "au", "next:analyse", "cm", "next:reshape"])
                 rcopies = [b["copy_text"]["text"] for b in rflat if "copy_text" in b]
                 self.assertEqual(len(rcopies), len(suggestions.scripts(profile, page)) + 2)  # + edit + random
                 for text in rcopies:
@@ -169,9 +169,9 @@ class RecipeMenuTests(unittest.TestCase):
         second = json.loads(self.bot.say.call_args.kwargs["markup"])["inline_keyboard"]
         first_ids = {b["callback_data"] for row in first for b in row if "callback_data" in b}
         second_ids = {b["callback_data"] for row in second for b in row if "callback_data" in b}
-        self.assertEqual(len(first_ids), 2)
-        self.assertEqual(len(second_ids), 2)
-        self.assertFalse((first_ids & second_ids) - {"cm"})  # ideas differ; Commands shared
+        self.assertEqual(len(first_ids), 3)
+        self.assertEqual(len(second_ids), 3)
+        self.assertFalse((first_ids & second_ids) - {"cm", "reshape"})  # pages differ; chrome shared
         self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
         self.bot.enqueue.assert_not_called()
 

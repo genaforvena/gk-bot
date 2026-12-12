@@ -280,6 +280,20 @@ def suggestion_command(profile, name, page=0):
     return "gk: " + script if script else make_random_command()
 
 
+RESHAPE_ROUNDS = 12
+
+
+def reshape_rounds(count=RESHAPE_ROUNDS):
+    """`count` combinatorial rounds, each re-detecting before rendering.
+
+    Rounds are detect markers: at execution each pass profiles its actual
+    input and builds that named suggestion fresh (same generator logic as
+    the menus), so the chain wobbles instead of repeating one script.
+    """
+    names = ["shuffle", "slower", "reverse", "partial_reverse"]
+    return [("detect", (random.choice(names), random.randint(0, 1))) for _ in range(count)]
+
+
 def copy_button(label, text):
     return {"text": label, "copy_text": {"text": text[:256]}}
 
@@ -295,6 +309,7 @@ def recipe_keyboard(lang, profile, page=0, result_kind=None, edit_words=None):
                 label = strings.t(lang, "next_pass", idea=strings.t(lang, "idea_" + name, script=script))
                 rows.append([copy_button(label, suggestion_command(profile, name, page))])
         rows.append([button("btn_next_more", "next:analyse"), button("btn_commands", "cm")])
+        rows.append([button("btn_reshape", "next:reshape")])
         edit = script_edit(edit_words) if edit_words else None
         if edit:
             rows.append([copy_button(strings.t(lang, "btn_edit_" + edit[0]), edit_command(edit_words, edit))])
@@ -308,6 +323,7 @@ def recipe_keyboard(lang, profile, page=0, result_kind=None, edit_words=None):
                                      suggestion_command(profile, name, page))])
     more = profile.button(1 - page) if profile else "analyse"
     rows.append([button("btn_more", more), button("btn_commands", "cm")])
+    rows.append([button("btn_reshape", "reshape")])
     draft = make_random_command()
     rows.append([{"text": strings.t(lang, "btn_random"), "copy_text": {"text": draft}}])
     return json.dumps({"inline_keyboard": rows})
@@ -512,6 +528,14 @@ class Bot:
         if use_result:
             data = data.removeprefix("next:")
         bound_source = shown if use_result else (shown.get("reply_to_message") or self.remembered(chat))
+        if data == "reshape":
+            anchor = bound_source if use_result else (bound_source or self.remembered(chat))
+            if not anchor or not any(self.source_of(anchor)):
+                self.say(chat, strings.t(lang, "no_longer_have"))
+                return
+            self.enqueue_rounds(chat, anchor, reshape_rounds(), "video" not in shown, [], lang,
+                                first_is_follow=use_result or self._has_chain(chat))
+            return
         if data == "analyse":  # fresh detection on whatever pass renders next
             anchor = bound_source if use_result else (bound_source or self.remembered(chat))
             if not anchor or not any(self.source_of(anchor)):
