@@ -89,6 +89,16 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(kept, ["grid 1"])
         self.assertEqual(dropped, ["nosuch 3", "evil /etc/passwd"])
 
+    def test_every_gk_operator_starts_a_statement(self):
+        # docs/language.md "Operators (14 in v1)": the bot drops a statement whose first word is not
+        # listed, so `band` (a v1 operator) was silently dropped from gk: scripts (found 2026-12-12).
+        operators = ["grid", "slice", "pick", "euclid", "pat", "poly", "mute", "backwards", "mirror",
+                     "mix", "speed", "snap", "stretch", "band", "seed"]
+        self.assertEqual(commands.script_words("gk: band 200 3000 | grid 1"),
+                         (["band 200 3000", "grid 1"], []))
+        for op in operators:
+            self.assertIn(op, commands.SCRIPT_OPERATORS, op)
+
     def test_rounds_split_on_double_semicolon_only(self):
         self.assertEqual(commands.rounds("gk: slice *2 | grid 2 fill ;; detect slower ;; slice /3"),
                          [("script", ["slice *2", "grid 2 fill"]), ("detect", ("slower", 0)), ("script", ["slice /3"])])
