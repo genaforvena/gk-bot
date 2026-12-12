@@ -30,7 +30,8 @@ class RecipeAudioTests(unittest.TestCase):
 
             profile = bot.source_profile(source)
             self.assertGreaterEqual(profile.beats, 2)
-            for recipe, script in suggestions.scripts(profile):
+            short = next(script for name, script in suggestions.scripts(profile, 1) if name == "filled")
+            for recipe, script in (*suggestions.scripts(profile), ("filled", short)):
                 with self.subTest(recipe=recipe):
                     work = root / recipe
                     work.mkdir()

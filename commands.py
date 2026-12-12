@@ -124,9 +124,13 @@ def script_words(text):
     body = text.strip()
     if body.lower().startswith("gk:"):
         body = body[3:]
-    elif len(body.split("|")) < 2 or not any(
-            _head(raw) in SCRIPT_OPERATORS for raw in body.split("|")):
-        return None
+    elif "|" in body:
+        if not any(_head(raw) in SCRIPT_OPERATORS for raw in body.split("|")):
+            return None
+    else:
+        words = body.split()
+        if not (words[:1] == ["slice"] or (words[:1] == ["grid"] and words[-1:] == ["fill"])):
+            return None
     kept, dropped = [], []
     for raw in body[:SCRIPT_MAX_CHARS].split("|"):
         statement = " ".join(raw.split())

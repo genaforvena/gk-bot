@@ -41,9 +41,9 @@ TEXT = {
     ),
     "guide": (
         "Send a source, then reply with a GK script or put it in the caption. The bars separate the steps.\n"
-        "gk: slice *2 env 44 | grid 2 | pick random\n"
-        "GK finds the beat in your source. slice *2 takes two beats per grain, env 44 fades its edges, "
-        "grid 2 places a grain every two beats, and pick random shuffles where the grains come from.\n\n"
+        "gk: slice /3 env 44 | grid 1 fill | pick random\n"
+        "GK finds the beat in your source. grid 1 fill fits the short grains across every beat. "
+        "pick random shuffles where they come from. Try slice /3 | slice *2 to double the third-beat cuts.\n\n"
         "You can also use shortcuts or amc commands. Unrecognized words are skipped.\n\n"
         "Easy words\nslow · fast · reverse · chop · glitch · hypnotic · grid · polyrhythm\n"
         "Rhythm names: {patterns} …\n\n"
@@ -53,9 +53,9 @@ TEXT = {
         "Polyrhythm (m poly)\npr 5;4;3\n\nLibrary (m lib)\nsim calm · con jumpy · lk 8 groups\n\n"
         "Repeat a result\nseed 42\n\nExamples\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast",
         "Пришлите источник, затем ответьте на него скриптом GK или добавьте скрипт в подпись. Знак | разделяет шаги.\n"
-        "gk: slice *2 env 44 | grid 2 | pick random\n"
-        "GK находит доли в исходном звуке. slice *2 берёт по две доли на зерно, env 44 смягчает края, "
-        "grid 2 ставит зерно каждые две доли, а pick random берёт зёрна из случайных мест исходного звука.\n\n"
+        "gk: slice /3 env 44 | grid 1 fill | pick random\n"
+        "GK находит доли в исходном звуке. grid 1 fill заполняет каждую долю короткими зёрнами. "
+        "pick random берёт их из случайных мест. Попробуйте slice /3 | slice *2, чтобы удвоить длину зёрен.\n\n"
         "Можно также использовать простые слова или команды amc. Незнакомые слова пропускаются.\n\n"
         "Простые слова\nslow · fast · reverse · chop · glitch · hypnotic · grid · polyrhythm\n"
         "Названия ритмов: {patterns} …\n\n"
@@ -125,6 +125,7 @@ TEXT = {
     "idea_slower": ("Let the sound linger · {script}", "Растянуть звук · {script}"),
     "idea_reverse": ("Play phrases backwards · {script}", "Фразы задом наперёд · {script}"),
     "idea_longer": ("Shuffle longer phrases · {script}", "Перемешать более длинные фразы · {script}"),
+    "idea_filled": ("Short cuts across the beat · {script}", "Короткие фрагменты на всю долю · {script}"),
     "idea_accents": ("Space out the phrases · {script}", "Оставить паузы между фразами · {script}"),
     "edit_backwards": ("Reverse some cuts · {statement}", "Часть фрагментов назад · {statement}"),
     "edit_stretch": ("Slow the rhythm · {statement}", "Замедлить ритм · {statement}"),

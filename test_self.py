@@ -69,6 +69,12 @@ class ScriptTests(unittest.TestCase):
         self.assertIsNone(commands.script_words("rumba | samba"))
         self.assertIsNone(commands.script_words("gk: "))
 
+    def test_fill_and_slice_shorthand_run_as_scripts(self):
+        self.assertEqual(commands.script_words("grid 1 fill"), (["grid 1 fill"], []))
+        self.assertEqual(commands.script_words("slice /3"), (["slice /3"], []))
+        self.assertEqual(commands.script_words("slice /3 | slice *2"), (["slice /3", "slice *2"], []))
+        self.assertIsNone(commands.script_words("grid"))
+
     def test_bad_statements_are_dropped_and_the_rest_kept(self):
         kept, dropped = commands.script_words("gk: nosuch 3 | grid 1 | evil /etc/passwd")
         self.assertEqual(kept, ["grid 1"])
@@ -129,7 +135,7 @@ class RecipeMenuTests(unittest.TestCase):
         first_ids = {row[0]["callback_data"] for row in first[:-1]}
         second_ids = {row[0]["callback_data"] for row in second[:-1]}
         self.assertEqual(len(first_ids), 2)
-        self.assertEqual(len(second_ids), 3)
+        self.assertEqual(len(second_ids), 4)
         self.assertFalse(first_ids & second_ids)
         self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
         self.bot.enqueue.assert_not_called()

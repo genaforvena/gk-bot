@@ -73,8 +73,8 @@ def analyse(pcm):
 def scripts(profile, page=0):
     """Build complementary edits with timing and fades derived from the source."""
     beats, fade, gap = profile.beats, profile.fade, profile.gap
-    main = f"slice *{beats} env {fade} | grid {beats}"
-    rolling = f"slice *{beats + 1} env {fade} | grid {beats + 1 + gap}"
+    main = f"slice *{beats} env {fade} | grid {beats} fill"
+    rolling = f"slice *{beats + 1} env {fade} | grid {beats + 1} fill"
     if page == 0:
         pick = "pick onset" if gap else "pick random"
         return (
@@ -88,5 +88,6 @@ def scripts(profile, page=0):
     return (
         ("reverse", main + " | backwards"),
         ("longer", rolling + " | pick random"),
+        ("filled", f"slice /3 env {fade} | grid {beats} fill | pick random"),
         ("accents", accents),
     )
