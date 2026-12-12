@@ -27,7 +27,7 @@ TEXT = {
         "I can receive files up to @MB@ MB (links have no such limit). I render one job at a time. "
         "If the bot restarts while you are waiting, send your request again.\n\n"
         "Privacy: your files are deleted after each job. I count source types, style choices and mix outcomes in aggregate. "
-        "I remember your last source for an hour, in memory only. /suggest shares your idea with the GK team for up to 30 days.\nCode: github.com/genaforvena/grainneukeln",
+        "Your latest file is kept on this server until you send a new one, so work continues after restarts. /suggest shares your idea with the GK team for up to 30 days.\nCode: github.com/genaforvena/grainneukeln",
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
         "2. Нажмите предложенную команду GK. Скрипт из подписи к результату можно скопировать и изменить. Например:\n"
         "   gk: slice *2 env 44 | grid 2 | pick random\n"
@@ -37,7 +37,7 @@ TEXT = {
         "Я принимаю файлы до @MB@ МБ (ссылки без такого ограничения). Делаю по одному миксу за раз. "
         "Если бот перезапустился, пока вы ждали, отправьте запрос ещё раз.\n\n"
         "Конфиденциальность: файлы удаляются после каждой задачи. Я веду общую статистику типов "
-        "источников, стилей и результатов. Последний источник я помню час, только в памяти. /suggest передаёт вашу идею команде GK на срок до 30 дней.\nКод: github.com/genaforvena/grainneukeln",
+        "источников, стилей и результатов. Последний файл хранится на этом сервере до отправки нового, поэтому работа продолжается после перезапусков. /suggest передаёт вашу идею команде GK на срок до 30 дней.\nКод: github.com/genaforvena/grainneukeln",
     ),
     "guide": (
         "Send a source, then reply with a GK script or put it in the caption. The bars separate the steps.\n"

@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+import tempfile
 from tempfile import TemporaryDirectory
 import time
 import unittest
@@ -14,6 +15,7 @@ from unittest.mock import Mock, patch
 import bot
 from bot_data import BotData, POLL_MAX_AGE, SUGGESTION_DAYS, SUGGESTION_MAX, USAGE_DAYS, main
 import commands
+from current_file import CurrentFileStore
 from output_cache import OutputCache
 import suggestions
 import strings
@@ -112,6 +114,7 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.lock = bot.threading.Lock()
         self.bot.last = {}
         self.bot.epoch = {}
+        self.bot.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
         self.bot.output_cache = OutputCache(ttl=60, limit=1000)
         self.bot.count = Mock()
         self.bot.say = Mock()
@@ -257,6 +260,7 @@ class OutputCacheTests(unittest.TestCase):
         harness.count = Mock()
         harness.output_cache = OutputCache(ttl=60, limit=100)
         harness.epoch = {}
+        harness.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
         self.addCleanup(harness.output_cache.directory.cleanup) if harness.output_cache.directory else None
         with TemporaryDirectory() as temp:
             original = Path(temp) / "orig.bin"
@@ -291,6 +295,7 @@ class OutputCacheTests(unittest.TestCase):
         harness.count = Mock()
         harness.output_cache = OutputCache(ttl=60, limit=100)
         harness.epoch = {}
+        harness.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
         with TemporaryDirectory() as temp:
             cached = Path(temp) / "cached.bin"
             cached.write_bytes(b"cached-result")
@@ -326,6 +331,7 @@ class OutputCacheTests(unittest.TestCase):
         harness.lock = bot.threading.Lock()
         harness.last = {}
         harness.epoch = {}
+        harness.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
         harness.count = Mock()
         harness.output_cache = OutputCache(ttl=60, limit=10_000)
         self.addCleanup(harness.output_cache.directory.cleanup) if harness.output_cache.directory else None
@@ -391,6 +397,7 @@ class QueueTests(unittest.TestCase):
         self.bot.pending = 0
         self.bot.last = {}
         self.bot.epoch = {}
+        self.bot.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
         self.bot.say = Mock(return_value={"message_id": 1})
         self.bot.count = Mock()
 

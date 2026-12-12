@@ -26,6 +26,9 @@ class Guest(bot.Bot):
         self.jobs = queue.Queue()
         self.data_ready = False
         self.epoch = {}
+        self.state_dir = directory
+        from current_file import CurrentFileStore
+        self.current_files = CurrentFileStore(directory / "current")
         self.output_cache = OutputCache()
         self.state.setdefault("media", {})
 

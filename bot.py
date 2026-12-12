@@ -11,6 +11,7 @@ import json, os, queue, random, re, shutil, sqlite3, subprocess, sys, tempfile, 
 from pathlib import Path
 
 from bot_data import BotData, DEFAULT_DIR, SUGGESTION_MAX
+from current_file import CurrentFileStore
 from output_cache import OutputCache
 import commands
 import strings
@@ -338,9 +339,14 @@ class Bot:
         self.epoch = {}  # chat id -> chain generation; a new upload starts a new chain
         self.lock = threading.Lock()
         self.output_cache = OutputCache()
-        self.data = BotData(Path(os.environ.get("GK_BOT_STATE", DEFAULT_DIR)))
+        self.state_dir = Path(os.environ.get("GK_BOT_STATE", DEFAULT_DIR))
+        self.current_files = CurrentFileStore(self.state_dir / "current")
+        self.data = BotData(self.state_dir)
         self.data_poll_at = float("-inf")
         self.data_ready = False
+        for known_chat in self.current_files.chats():
+            with self.lock:
+                self.epoch[known_chat] = self.epoch.get(known_chat, 0) + 1
 
     def record_poll(self):
         now = time.monotonic()
@@ -446,7 +452,13 @@ class Bot:
             now = time.time()
             for key in [k for k, (at, _) in self.last.items() if now - at > REMEMBER_SECONDS]:
                 del self.last[key]
-            return self.last.get(chat, (0, None))[1]
+            if chat in self.last:
+                return self.last[chat][1]
+        # Durable file survives restarts and the remember window: once a chat
+        # has a current file, it always has one until replaced.
+        if self.current_files.path_for(chat) is not None:
+            return {"message_id": 0, "chat": {"id": chat}}
+        return None
 
     def on_message(self, msg):
         chat = msg.get("chat", {})
@@ -679,15 +691,21 @@ class Bot:
         kind, link = self.source_of(msg)
         with tempfile.TemporaryDirectory(prefix="gkbot-") as tmp:
             work = Path(tmp)
-            status("getting_file" if kind else "downloading_link")
+            status("getting_file" if kind or follow else "downloading_link")
             src = None
             if follow:
-                # Sequential chain: read the output of the previous pass in this
-                # chat (queued ahead of us, so single-worker order guarantees it
-                # already ran). Only fall back to the tapped message on a miss.
+                # Sequential chain: previous pass's output (queued ahead, so it
+                # already ran), then the durable current file, then Telegram.
                 src = self.output_cache.get(chat, work / "previous.bin")
+                if src is None:
+                    src = self.current_files.get(chat, work / "previous.bin")
             if src is None and kind:
                 src = self.fetch_file(msg[kind], work)
+                if not follow:
+                    try:
+                        self.current_files.put(chat, src)
+                    except OSError:
+                        print("bot current-file: could not keep the upload", file=sys.stderr, flush=True)
             if src is None:
                 src = fetch_link(link, work, audio_only)
             if mode == "suggest":
@@ -734,6 +752,10 @@ class Bot:
                     self.output_cache.put(chat, out)
                 except OSError:
                     print("bot cache: could not keep the last result", file=sys.stderr, flush=True)
+                try:
+                    self.current_files.put(chat, out)
+                except OSError:
+                    print("bot current-file: could not keep the last result", file=sys.stderr, flush=True)
             with self.lock:
                 current = self.last.get(chat)
                 if current is None or current[0] == requested:
