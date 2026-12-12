@@ -385,5 +385,45 @@ class BotDataTests(unittest.TestCase):
         self.assertFalse(self.data.path.exists())
 
 
+
+class ApiTests(unittest.TestCase):
+    """A poll error keeps the transport's own words (never the token, which goes to curl on stdin)."""
+
+    def bot(self):
+        with patch.object(Path, "read_text", return_value="fake-token"):
+            b = bot.Bot()
+        b.token = "123:fake-token"
+        return b
+
+    @staticmethod
+    def run_curl(stdout, stderr=""):
+        return Mock(stdout=stdout, stderr=stderr, returncode=1)
+
+    def test_curl_stderr_is_kept_when_telegram_does_not_answer(self):
+        b = self.bot()
+        p = self.run_curl("", "curl: (28) Operation timed out after 70001 milliseconds")
+        with patch("bot.subprocess.run", return_value=p) as run:
+            with self.assertRaises(bot.Refused) as caught:
+                b.api("getUpdates", {"offset": 0})
+        self.assertEqual(caught.exception.names["description"],
+                         "curl: (28) Operation timed out after 70001 milliseconds")
+        self.assertNotIn("fake-token", str(run.call_args.args))  # stdin only, never the process list
+
+    def test_telegram_description_wins_over_stderr(self):
+        b = self.bot()
+        p = self.run_curl('{"ok": false, "description": "Conflict: terminated by other getUpdates request"}',
+                          "curl: something")
+        with patch("bot.subprocess.run", return_value=p):
+            with self.assertRaises(bot.Refused) as caught:
+                b.api("getUpdates")
+        self.assertEqual(caught.exception.names["description"], "Conflict: terminated by other getUpdates request")
+
+    def test_missing_curl_is_a_refused_not_a_crash(self):
+        b = self.bot()
+        with patch("bot.subprocess.run", side_effect=FileNotFoundError(2, "No such file or directory", "curl")):
+            with self.assertRaises(bot.Refused) as caught:
+                b.api("getUpdates")
+        self.assertEqual(caught.exception.names["description"], "curl: No such file or directory")
+
 if __name__ == "__main__":
     unittest.main()

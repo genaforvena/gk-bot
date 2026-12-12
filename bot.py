@@ -317,10 +317,15 @@ class Bot:
         if upload:
             cmd += ["-F", f"{upload[0]}=@{upload[1]}"]
         url = f'url = "{API_BASE or "https://api.telegram.org"}/bot{self.token}/{method}"\n'
-        p = subprocess.run(cmd, input=url, capture_output=True, text=True)
+        try:
+            p = subprocess.run(cmd, input=url, capture_output=True, text=True)
+        except OSError as e:
+            raise Refused("telegram_error", method=method, description=f"curl: {e.strerror}") from e
         reply = json.loads(p.stdout or "{}")
         if not reply.get("ok"):
-            raise Refused("telegram_error", method=method, description=reply.get("description") or "no answer")
+            # The transport's own words when there is no Telegram answer (curl error on stderr, empty body).
+            detail = reply.get("description") or (p.stderr or "").strip()[-200:] or "no answer"
+            raise Refused("telegram_error", method=method, description=detail)
         return reply["result"]
 
     def say(self, chat, text, reply_to=None, markup=None):
