@@ -153,7 +153,7 @@ class RecipeMenuTests(unittest.TestCase):
                 result = json.loads(bot.recipe_keyboard("en", profile, page, "audio", edit_words=["seed 17", "slice *2 env 44", "grid 2 fill"]))["inline_keyboard"]
                 rflat = [b for row in result for b in row]
                 rcallbacks = [b["callback_data"] for b in rflat if "callback_data" in b]
-                self.assertEqual(rcallbacks, ["ag", "au", "next:analyse", "cm", "next:reshape"])
+                self.assertEqual(rcallbacks, ["ag", "au", "next:analyse", "cm", "next:reshape", "cq"])
                 rcopies = [b["copy_text"]["text"] for b in rflat if "copy_text" in b]
                 self.assertEqual(len(rcopies), len(suggestions.scripts(profile, page)) + 2)  # + edit + random
                 for text in rcopies:
@@ -174,7 +174,7 @@ class RecipeMenuTests(unittest.TestCase):
         second_ids = {b["callback_data"] for row in second for b in row if "callback_data" in b}
         self.assertEqual(len(first_ids), 3)
         self.assertEqual(len(second_ids), 3)
-        self.assertFalse((first_ids & second_ids) - {"cm", "reshape"})  # pages differ; chrome shared
+        self.assertFalse((first_ids & second_ids) - {"cm", "reshape", "cq"})  # pages differ; chrome shared
         self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
         self.bot.enqueue.assert_not_called()
 
@@ -200,9 +200,7 @@ class RecipeMenuTests(unittest.TestCase):
                                                  "script", False, [], "en", "gk_intro", follow=True)
 
     def test_last_generation_edit_button_still_preserves_seed_on_its_previous_input(self):
-        profile = suggestions.Profile(2, 44, 0)
-        script = suggestions.scripts(profile)[0][1]
-        words = ["seed 17", *script.split(" | ")]
+        words = ["seed 17", "slice *2 env 44", "grid 2 fill"]
         self.press("edit:backwards", caption="gk: " + " | ".join(words), reply_to_message=self.source)
         self.bot.enqueue.assert_called_once_with(123, self.source, [*words, "backwards 0.25"],
                                                  "script", True, [], "en", "gk_edit", follow=True)

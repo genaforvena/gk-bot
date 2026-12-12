@@ -117,6 +117,8 @@ TEXT = {
     "tool_failed": ("{tool} could not handle this one.", "{tool} не смог обработать это."),
     "telegram_error": ("Telegram {method}: {description}", "Telegram {method}: {description}"),
     # buttons and style labels
+    "btn_clear": ("🧹 Clear queue", "🧹 Очистить очередь"),
+    "queue_cleared": ("Cleared {count} queued job(s). The one already rendering will finish.", "Очищено задач в очереди: {count}. Та, что уже рендерится, закончится."),
     "btn_again": ("🔁 Repeat this mix", "🔁 Повторить этот микс"),
     "btn_sound": ("🎧 Sound only", "🎧 Только звук"),
     "btn_commands": ("📖 Commands", "📖 Команды"),
@@ -150,6 +152,7 @@ TEXT = {
                     "Я режу звук на новые ритмы, а видео режу вместе с ним.\n\nПришлите аудио, голосовое, видео "
                     "или ссылку YouTube / SoundCloud, затем нажмите предложенную команду GK. Скопируйте скрипт "
                     "из подписи к результату и попробуйте изменить его.\n\nБесплатно, с открытым кодом. Предложить идею команде GK можно через /suggest."),
+    "menu_clear": ("cancel queued mixes", "отменить микс в очереди"),
     "menu_start": ("what I do", "что я делаю"),
     "menu_styles": ("classic presets for your last source", "классические пресеты для последнего источника"),
     "menu_commands": ("steer it yourself", "управлять самому"),

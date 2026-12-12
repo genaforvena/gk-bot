@@ -5,7 +5,7 @@ Public Telegram bot around [`gk`](https://github.com/genaforvena/grainneukeln): 
 Run your own: put a BotFather token in `./token` (gitignored, never commit it) and the `gk` binary beside `bot.py`, then `python3 bot.py`. The service units in this repo are the author's deployment (bwrap sandbox, optional local Bot API server for >20 MB files); they are a starting point, not a requirement.
 
 - Service: `systemctl --user {status,restart} gk-bot` (unit file copied here as `gk-bot.service`).
-- Rules: private chats only; one job at a time;
+- Rules: private chats only; one job at a time; `/clear` (or the 🧹 Clear queue button) cancels this chat's pending jobs — the one already rendering finishes.
   sources up to 25 min, first 5 min of video / 10 of audio; never print or commit `token`.
   The queue lives in memory. Systemd restarts the process after failure, and the watcher reports service
   failures even if the restart succeeded. A restart loses pending jobs. Their sources can be submitted again.

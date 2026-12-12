@@ -310,7 +310,7 @@ def recipe_keyboard(lang, profile, page=0, result_kind=None, edit_words=None):
                 label = strings.t(lang, "next_pass", idea=strings.t(lang, "idea_" + name, script=script))
                 rows.append([copy_button(label, suggestion_command(profile, name, page))])
         rows.append([button("btn_next_more", "next:analyse"), button("btn_commands", "cm")])
-        rows.append([button("btn_reshape", "next:reshape")])
+        rows.append([button("btn_reshape", "next:reshape"), button("btn_clear", "cq")])
         edit = script_edit(edit_words) if edit_words else None
         if edit:
             rows.append([copy_button(strings.t(lang, "btn_edit_" + edit[0]), edit_command(edit_words, edit))])
@@ -335,6 +335,7 @@ class Bot:
         self.token = (HERE / "token").read_text().strip()
         self.jobs = queue.Queue()
         self.pending = 0  # jobs queued or rendering; memory only
+        self._running = False
         self.last = {}  # chat id -> (time, message with the source); memory only
         self.epoch = {}  # chat id -> chain generation; a new upload starts a new chain
         self.lock = threading.Lock()
@@ -476,6 +477,9 @@ class Bot:
             if name in ("/commands", "/command"):
                 self.say(chat, self.guide(lang))
                 self.count("entry", "commands")
+            elif name == "/clear":
+                dropped = self.clear_queue(chat)
+                self.say(chat, strings.t(lang, "queue_cleared", count=dropped), reply_to=msg.get("message_id"))
             elif name == "/styles":
                 source = self.remembered(chat)
                 if source:
@@ -532,6 +536,10 @@ class Bot:
             return
         chat = chat["id"]
         lang = strings.lang_of(press.get("from"))
+        if data == "cq":
+            dropped = self.clear_queue(chat)
+            self.say(chat, strings.t(lang, "queue_cleared", count=dropped))
+            return
         if data == "cm":
             self.say(chat, self.guide(lang))
             self.count("entry", "commands")
@@ -683,6 +691,30 @@ class Bot:
         with self.lock:
             self.pending -= 1
 
+    def clear_queue(self, chat):
+        """Cancel this chat's pending jobs (the running one finishes).
+
+        Pending jobs are drained from the shared queue; their status
+        messages are deleted and the pending count is corrected.
+        Returns how many jobs were cancelled.
+        """
+        cancelled = 0
+        kept = []
+        try:
+            while True:
+                job = self.jobs.get_nowait()
+                if job[0] == chat:
+                    cancelled += 1
+                    self.quietly("deleteMessage", {"chat_id": chat, "message_id": job[6]})
+                    self.finish_job()
+                else:
+                    kept.append(job)
+        except Exception:
+            pass
+        for job in kept:
+            self.jobs.put(job)
+        return cancelled
+
     def work(self, chat, msg, words, mode, audio_only, dropped, status_id, lang, requested, epoch=0, follow=False):
         def status(key):  # a strings.TEXT key: the job's progress line, in the sender's language
             self.quietly("editMessageText", {"chat_id": chat, "message_id": status_id,
@@ -777,19 +809,23 @@ class Bot:
     def worker(self):
         while True:
             job = self.jobs.get()
+            with self.lock:
+                self._running = True
             try:
                 result = self.work(*job)
             except Exception as e:  # one bad job must not stop the bot
                 result = "failed"
                 self.report(job[0], e, job[7])
             finally:
+                with self.lock:
+                    self._running = False
                 self.finish_job()
             self.count("outcome", result)
 
     def introduce(self):
         """Bot profile and command menu, once per start: English by default, Russian for ru-language clients."""
         for lang, code in (("en", None), ("ru", "ru")):
-            menu = [(c, strings.t(lang, "menu_" + c)) for c in ("start", "styles", "commands", "help", "suggest")]
+            menu = [(c, strings.t(lang, "menu_" + c)) for c in ("start", "styles", "commands", "clear", "help", "suggest")]
             extra = {"language_code": code} if code else {}
             self.quietly("setMyCommands", {"commands": json.dumps([{"command": c, "description": d} for c, d in menu]),
                                            **extra})
