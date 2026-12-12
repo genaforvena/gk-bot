@@ -120,29 +120,31 @@ class RecipeMenuTests(unittest.TestCase):
         self.assertNotEqual(suggestions.scripts(sustained), suggestions.scripts(pulse))
         self.assertIsNone(suggestions.analyse(silence * suggestions.RATE))
 
-    def test_menu_buttons_encode_the_exact_commands(self):
+    def test_menu_buttons_are_copy_paste_commands(self):
         for profile in (suggestions.Profile(1, 32, 0), suggestions.Profile(4, 56, 1)):
             for page in (0, 1):
                 rows = json.loads(bot.recipe_keyboard("en", profile, page))["inline_keyboard"]
-                # last row is the copy-text generator (no callback_data)
-                self.assertIn("copy_text", rows[-1][0])
-                rows = rows[:-1]
-                for row, (_, script) in zip(rows[:-1], suggestions.scripts(profile, page)):
-                    button = row[0]
-                    self.assertTrue(button["text"].endswith(script))
-                    self.assertLessEqual(len(button["callback_data"].encode()), 64)
-                    self.assertEqual(commands.script_words("gk: " + button["callback_data"][2:]),
-                                     (script.split(" | "), []))
-                result = json.loads(bot.recipe_keyboard("en", profile, page, "audio"))["inline_keyboard"]
-                flat = [item for row in result for item in row]
-                callbacks = [item["callback_data"] for item in flat if "callback_data" in item]
+                flat = [b for row in rows for b in row]
+                copies = [b["copy_text"]["text"] for b in flat if "copy_text" in b]
+                callbacks = [b["callback_data"] for b in flat if "callback_data" in b]
+                # every suggestion is a copy button whose text parses cleanly
+                self.assertEqual(len(copies), len(suggestions.scripts(profile, page)) + 1)
+                for text in copies:
+                    self.assertTrue(text.startswith("gk: "))
+                    self.assertLessEqual(len(text), 256)
+                    found = commands.script_words(text)
+                    self.assertIsNotNone(found, text)
+                    self.assertEqual(found[1], [], text)
+                # only control callbacks remain (more-page, commands)
                 self.assertTrue(all(len(c.encode()) <= 64 for c in callbacks))
-                expected_detects = [f"next:detect:{key}:{page}" for key, _ in suggestions.scripts(profile, page)]
-                self.assertEqual(callbacks, ["ag", "au", *expected_detects, "next:analyse", "cm"])
-                copies = [item["copy_text"]["text"] for item in flat if "copy_text" in item]
-                self.assertEqual(len(copies), 1)
-                self.assertTrue(copies[0].startswith("gk: "))
-                self.assertIsNotNone(commands.script_words(copies[0]))
+                result = json.loads(bot.recipe_keyboard("en", profile, page, "audio", edit_words=["seed 17", "slice *2 env 44", "grid 2 fill"]))["inline_keyboard"]
+                rflat = [b for row in result for b in row]
+                rcallbacks = [b["callback_data"] for b in rflat if "callback_data" in b]
+                self.assertEqual(rcallbacks, ["ag", "au", "next:analyse", "cm"])
+                rcopies = [b["copy_text"]["text"] for b in rflat if "copy_text" in b]
+                self.assertEqual(len(rcopies), len(suggestions.scripts(profile, page)) + 2)  # + edit + random
+                for text in rcopies:
+                    self.assertEqual(commands.script_words(text)[1], [], text)
 
     def test_new_source_queues_audio_analysis(self):
         self.bot.on_message(self.source)
@@ -157,8 +159,8 @@ class RecipeMenuTests(unittest.TestCase):
         second = json.loads(self.bot.say.call_args.kwargs["markup"])["inline_keyboard"]
         first_ids = {b["callback_data"] for row in first for b in row if "callback_data" in b}
         second_ids = {b["callback_data"] for row in second for b in row if "callback_data" in b}
-        self.assertEqual(len(first_ids), 4)
-        self.assertEqual(len(second_ids), 6)
+        self.assertEqual(len(first_ids), 2)
+        self.assertEqual(len(second_ids), 2)
         self.assertFalse((first_ids & second_ids) - {"cm"})  # ideas differ; Commands shared
         self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
         self.bot.enqueue.assert_not_called()

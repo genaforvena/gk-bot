@@ -223,7 +223,7 @@ def make_random_command():
 
 def style_keyboard(lang):
     ids = list(STYLES)
-    rows = [[{"text": strings.t(lang, "style_" + i), "callback_data": i} for i in ids[n:n + 2]]
+    rows = [[copy_button(strings.t(lang, "style_" + i), style_command(i)) for i in ids[n:n + 2]]
             for n in range(0, len(ids), 2)]
     rows.append([{"text": strings.t(lang, "btn_sound"), "callback_data": "au"},
                  {"text": strings.t(lang, "btn_commands"), "callback_data": "cm"}])
@@ -261,6 +261,29 @@ def suggestion_script(profile, name, page=0):
     return next((script for key, script in suggestions.scripts(profile, page) if key == name), None)
 
 
+def style_command(style_id):
+    """A fresh copy-paste command for a style button (plain amc words)."""
+    if style_id == "rn":
+        return " ".join(surprise())
+    words = STYLES.get(style_id) or []
+    return " ".join(words) if words else "l /2 rv 0.25"
+
+
+def edit_command(words, edit):
+    """The tapped mix's statements plus one edit, as a copy-paste command."""
+    return "gk: " + " | ".join([*words, edit[1]])
+
+
+def suggestion_command(profile, name, page=0):
+    """A named suggestion as a copy-paste command, generated from this profile."""
+    script = suggestion_script(profile, name, page)
+    return "gk: " + script if script else make_random_command()
+
+
+def copy_button(label, text):
+    return {"text": label, "copy_text": {"text": text[:256]}}
+
+
 def recipe_keyboard(lang, profile, page=0, result_kind=None, edit_words=None):
     def button(label, data, **names):
         return {"text": strings.t(lang, label, **names), "callback_data": data}
@@ -269,22 +292,20 @@ def recipe_keyboard(lang, profile, page=0, result_kind=None, edit_words=None):
         rows = [[button("btn_again", "ag"), button("btn_sound", "au")]]
         if profile:
             for name, script in suggestions.scripts(profile, page):
-                label = button("idea_" + name, "", script=script)
-                label["text"] = strings.t(lang, "next_pass", idea=label["text"])
-                label["callback_data"] = f"next:detect:{name}:{page}"
-                rows.append([label])
+                label = strings.t(lang, "next_pass", idea=strings.t(lang, "idea_" + name, script=script))
+                rows.append([copy_button(label, suggestion_command(profile, name, page))])
         rows.append([button("btn_next_more", "next:analyse"), button("btn_commands", "cm")])
         edit = script_edit(edit_words) if edit_words else None
         if edit:
-            rows.append([button("btn_edit_" + edit[0], "next:edit:" + edit[0])])
+            rows.append([copy_button(strings.t(lang, "btn_edit_" + edit[0]), edit_command(edit_words, edit))])
         draft = make_random_command()
         rows.append([{"text": strings.t(lang, "btn_random"), "copy_text": {"text": draft}}])
         return json.dumps({"inline_keyboard": rows})
     rows = []
     if profile:
         for name, script in suggestions.scripts(profile, page):
-            data = "g:" + script.replace(" | ", "|")
-            rows.append([button("idea_" + name, data, script=script)])
+            rows.append([copy_button(strings.t(lang, "idea_" + name, script=script),
+                                     suggestion_command(profile, name, page))])
     more = profile.button(1 - page) if profile else "analyse"
     rows.append([button("btn_more", more), button("btn_commands", "cm")])
     draft = make_random_command()
@@ -483,16 +504,6 @@ class Bot:
         if use_result:
             data = data.removeprefix("next:")
         bound_source = shown if use_result else (shown.get("reply_to_message") or self.remembered(chat))
-        if (data or "").startswith("detect:"):
-            parts = data.split(":")
-            if len(parts) == 3 and parts[2].isdigit():
-                anchor = bound_source if use_result else (bound_source or self.remembered(chat))
-                if not anchor or not any(self.source_of(anchor)):
-                    self.say(chat, strings.t(lang, "no_longer_have"))
-                    return
-                self.enqueue_follow(chat, anchor, [f"detect:{parts[1]}:{parts[2]}"], "detect",
-                                    "video" not in shown, [], lang, "analyse")
-            return
         if data == "analyse":  # fresh detection on whatever pass renders next
             anchor = bound_source if use_result else (bound_source or self.remembered(chat))
             if not anchor or not any(self.source_of(anchor)):
