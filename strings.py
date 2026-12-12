@@ -123,6 +123,8 @@ TEXT = {
     "btn_more": ("More GK ideas", "Ещё идеи GK"),
     "btn_next_more": ("More for this mix", "Ещё идеи для этого микса"),
     "next_pass": ("Next pass · {idea}", "Следующий проход · {idea}"),
+    "btn_edit_backwards": ("↩ Reverse part", "↩ Развернуть часть"),
+    "btn_edit_stretch": ("Stretch a bit", "Тянуть чуть-чуть"),
     "btn_random": ("🎲 Random command — copy & edit", "🎲 Случайная команда — скопируй и правь"),
     "random_draft": ("Here's a random command. Copy it, tweak it, then send it as your next message — nothing was queued.", "Вот случайная команда. Скопируй её, поправь и пришли следующим сообщением — ничего не поставлено в очередь."),
     "idea_shuffle": ("Shuffle phrases · {script}", "Перемешать фразы · {script}"),

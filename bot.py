@@ -67,8 +67,13 @@ def probe(path):
     if not any(s["codec_type"] == "audio" for s in streams):
         raise Refused("no_sound")
     picture = any(s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic") for s in streams)
-    channels = max([int(s.get("channels") or 0) for s in streams if s["codec_type"] == "audio"] or [0])
-    return float(out["format"].get("duration", 0)), picture, channels
+    def _num(value):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return 0.0
+    channels = max([int(_num(s.get("channels"))) for s in streams if s.get("codec_type") == "audio"] or [0])
+    return _num(out.get("format", {}).get("duration")), picture, channels
 
 
 def find_link(text):
@@ -169,7 +174,10 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
 
 
 def probe_length(path):
-    return float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]).strip())
+    try:
+        return float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]).strip())
+    except ValueError:
+        return 0.0
 
 
 def style_name(words, lang):
@@ -250,7 +258,7 @@ def suggestion_script(profile, name, page=0):
     return next((script for key, script in suggestions.scripts(profile, page) if key == name), None)
 
 
-def recipe_keyboard(lang, profile, page=0, result_kind=None):
+def recipe_keyboard(lang, profile, page=0, result_kind=None, edit_words=None):
     def button(label, data, **names):
         return {"text": strings.t(lang, label, **names), "callback_data": data}
 
@@ -263,6 +271,9 @@ def recipe_keyboard(lang, profile, page=0, result_kind=None):
                 label["callback_data"] = f"next:detect:{name}:{page}"
                 rows.append([label])
         rows.append([button("btn_next_more", "next:analyse"), button("btn_commands", "cm")])
+        edit = script_edit(edit_words) if edit_words else None
+        if edit:
+            rows.append([button("btn_edit_" + edit[0], "next:edit:" + edit[0])])
         draft = make_random_command()
         rows.append([{"text": strings.t(lang, "btn_random"), "copy_text": {"text": draft}}])
         return json.dumps({"inline_keyboard": rows})
@@ -465,7 +476,7 @@ class Bot:
         use_result = (data or "").startswith("next:")
         if use_result:
             data = data.removeprefix("next:")
-        bound_source = shown if use_result else shown.get("reply_to_message")
+        bound_source = shown if use_result else (shown.get("reply_to_message") or self.remembered(chat))
         if (data or "").startswith("detect:"):
             parts = data.split(":")
             if len(parts) == 3 and parts[2].isdigit():
@@ -641,7 +652,7 @@ class Bot:
             delivered = self.api(
                 "send" + as_kind.capitalize(),
                 {"chat_id": chat, "caption": caption[:1000], "reply_to_message_id": msg["message_id"],
-                "allow_sending_without_reply": "true", "reply_markup": recipe_keyboard(lang, out_profile, result_kind=as_kind)},
+                "allow_sending_without_reply": "true", "reply_markup": recipe_keyboard(lang, out_profile, result_kind=as_kind, edit_words=used if mode == "script" else None)},
                 (as_kind, out), timeout=600,
             )
             if self.epoch.get(chat, 0) == epoch:

@@ -177,12 +177,12 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.enqueue.assert_called_once_with(123, self.source, ["slice *2 env 44", "grid 2", "pick random"],
                                                  "script", False, [], "en", "gk_intro", follow=True)
 
-    def test_missing_original_source_does_not_render_newest_upload(self):
+    def test_intro_tap_without_reply_falls_back_to_remembered_source(self):
         self.bot.on_message(self.source)
         self.bot.enqueue.reset_mock()
         self.press("g:slice *2 env 44|grid 2|pick random")
-        self.bot.enqueue.assert_not_called()
-        self.bot.say.assert_called_with(123, strings.t("en", "no_longer_have"))
+        self.bot.enqueue.assert_called_once_with(123, self.source, ["slice *2 env 44", "grid 2", "pick random"],
+                                                 "script", False, [], "en", "gk_intro", follow=True)
 
     def test_last_generation_edit_button_still_preserves_seed_on_its_previous_input(self):
         profile = suggestions.Profile(2, 44, 0)
