@@ -1,6 +1,8 @@
 # gk-bot: @grainneukeln_bot
 
-Public Telegram bot around `gk`. Local only: not part of the CC0 repository (it uses ffmpeg and yt-dlp).
+Public Telegram bot around [`gk`](https://github.com/genaforvena/grainneukeln): send audio, video or a YouTube/SoundCloud link, get a mix back. CC0, like `gk` — but standalone: it shells out to `gk`, `ffmpeg`, `ffprobe`, `yt-dlp` and `curl`.
+
+Run your own: put a BotFather token in `./token` (gitignored, never commit it) and the `gk` binary beside `bot.py`, then `python3 bot.py`. The service units in this repo are the author's deployment (bwrap sandbox, optional local Bot API server for >20 MB files); they are a starting point, not a requirement.
 
 - Service: `systemctl --user {status,restart} gk-bot` (unit file copied here as `gk-bot.service`).
 - Rules: private chats only; one job at a time;

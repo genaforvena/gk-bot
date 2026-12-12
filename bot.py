@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Public Telegram bot around gk: send audio, video or a YouTube/SoundCloud link, get a mix back.
 
-Files beside this script: token (from @BotFather) and gk (binary). Anyone may use it, in private chats only.
+Files beside this script: token (from @BotFather, never committed) and the gk binary. Anyone may use it, in private chats only.
 Job files live in a temporary directory. The queue and each chat's last source (for typed commands,
 one hour) live in memory. Each chat's last delivered output is cached briefly for a next pass. Durable state
 is aggregate usage and explicit suggestions. Stdlib only; shells out to gk, ffmpeg, ffprobe, yt-dlp
