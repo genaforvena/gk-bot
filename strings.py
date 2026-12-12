@@ -20,7 +20,7 @@ TEXT = {
     "help": (
         "How it works\n1. Send audio, a voice note, a video, or a YouTube / SoundCloud link.\n"
         "2. Tap a suggested GK command. The result shows the script, which you can copy and change. For example:\n"
-        "   gk: slice /4 env 24 | euclid 3 8 | pick random\n"
+        "   gk: slice *2 env 44 | grid 2 | pick random\n"
         "3. Try a small edit under a script result, or tap 🔁 for another take. More GK ideas offers other scripts to try.\n\n"
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
@@ -30,7 +30,7 @@ TEXT = {
         "I remember your last source for an hour, in memory only. /suggest shares your idea with the GK team for up to 30 days.\nCode: github.com/genaforvena/grainneukeln",
         "Как это работает\n1. Пришлите аудио, голосовое, видео или ссылку на YouTube / SoundCloud.\n"
         "2. Нажмите предложенную команду GK. Скрипт из подписи к результату можно скопировать и изменить. Например:\n"
-        "   gk: slice /4 env 24 | euclid 3 8 | pick random\n"
+        "   gk: slice *2 env 44 | grid 2 | pick random\n"
         "3. Под результатом работы скрипта можно попробовать предложенное изменение или нажать 🔁 для новой версии. «Ещё идеи GK» покажет другие скрипты.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "
@@ -41,9 +41,9 @@ TEXT = {
     ),
     "guide": (
         "Send a source, then reply with a GK script or put it in the caption. The bars separate the steps.\n"
-        "gk: slice /4 env 24 | euclid 3 8 | pick random\n"
-        "GK finds the beat in your source. slice /4 makes each grain a quarter beat, env 24 fades its edges, "
-        "and euclid 3 8 places three hits across eight steps. pick random shuffles where the grains come from.\n\n"
+        "gk: slice *2 env 44 | grid 2 | pick random\n"
+        "GK finds the beat in your source. slice *2 takes two beats per grain, env 44 fades its edges, "
+        "grid 2 places a grain every two beats, and pick random shuffles where the grains come from.\n\n"
         "You can also use shortcuts or amc commands. Unrecognized words are skipped.\n\n"
         "Easy words\nslow · fast · reverse · chop · glitch · hypnotic · grid · polyrhythm\n"
         "Rhythm names: {patterns} …\n\n"
@@ -53,9 +53,9 @@ TEXT = {
         "Polyrhythm (m poly)\npr 5;4;3\n\nLibrary (m lib)\nsim calm · con jumpy · lk 8 groups\n\n"
         "Repeat a result\nseed 42\n\nExamples\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast",
         "Пришлите источник, затем ответьте на него скриптом GK или добавьте скрипт в подпись. Знак | разделяет шаги.\n"
-        "gk: slice /4 env 24 | euclid 3 8 | pick random\n"
-        "GK находит доли в исходном звуке. slice /4 задаёт длину зерна в четверть доли, env 24 смягчает края, "
-        "а euclid 3 8 распределяет три удара на восемь шагов. pick random берёт зёрна из случайных мест исходного звука.\n\n"
+        "gk: slice *2 env 44 | grid 2 | pick random\n"
+        "GK находит доли в исходном звуке. slice *2 берёт по две доли на зерно, env 44 смягчает края, "
+        "grid 2 ставит зерно каждые две доли, а pick random берёт зёрна из случайных мест исходного звука.\n\n"
         "Можно также использовать простые слова или команды amc. Незнакомые слова пропускаются.\n\n"
         "Простые слова\nslow · fast · reverse · chop · glitch · hypnotic · grid · polyrhythm\n"
         "Названия ритмов: {patterns} …\n\n"
@@ -66,11 +66,9 @@ TEXT = {
         "Повтор результата\nseed 42\n\nПримеры\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast",
     ),
     "pick_style": ("Pick a style:", "Выберите стиль:"),
-    "got_it_pick": ("These GK scripts use the beat of your source. Tap one to try it, then copy and change the script from the result.",
-                    "Эти скрипты GK используют доли исходного звука. Нажмите на один из них, а затем скопируйте скрипт из результата и измените его."),
+    "got_it_pick": ("I sampled your audio and chose {beats}-beat grains with faded edges. Tap an idea to hear it. You can copy the script from the result and change it.",
+                    "Я проанализировал начало записи и подобрал зёрна со сглаженными краями. Длина зерна в долях — {beats}. Нажмите на идею, чтобы её услышать. Скрипт из результата можно скопировать и изменить."),
     "more_ideas": ("A few more scripts to try on this source.", "Ещё несколько скриптов для этого источника."),
-    "recipes_updated": ("This example has been updated. Try a new script on the same source.",
-                        "Этот пример обновился. Попробуйте новый скрипт на том же источнике."),
     "nice_command": ("Nice command. Now send me the audio, video or link to use it on.",
                      "Хорошая команда. Теперь пришлите аудио, видео или ссылку, к которым её применить."),
     "not_understood": ("I did not understand that. Send audio, video or a link, or see /commands.",
@@ -82,6 +80,9 @@ TEXT = {
     "getting_file": ("⬇️ Getting your file…", "⬇️ Получаю ваш файл…"),
     "downloading_link": ("⬇️ Downloading the link…", "⬇️ Скачиваю по ссылке…"),
     "mixing": ("🎛 Mixing…", "🎛 Смешиваю…"),
+    "analysing_source": ("Listening to a short excerpt…", "Анализирую короткий отрывок…"),
+    "quiet_sample": ("The opening sounds very quiet. Send a clip starting where the sound comes in.",
+                     "В начале почти ничего не слышно. Пришлите отрывок с того места, где начинается звук."),
     "cutting_video": ("🎬 Cutting the video…", "🎬 Режу видео…"),
     "sending": ("⬆️ Sending…", "⬆️ Отправляю…"),
     "failed": ("That one failed. Try another file or style.",
@@ -120,18 +121,11 @@ TEXT = {
     "btn_sound": ("🎧 Sound only", "🎧 Только звук"),
     "btn_commands": ("📖 Commands", "📖 Команды"),
     "btn_more": ("More GK ideas", "Ещё идеи GK"),
-    "recipe_pulse": ("Shuffled pulse · {script}", "Перемешанный пульс · {script}"),
-    "recipe_slow": ("Slower pulse · {script}", "Медленный пульс · {script}"),
-    "recipe_cuts": ("Shuffle cuts · {script}", "Перемешать фрагменты · {script}"),
-    "recipe_reverse": ("Reverse the cuts · {script}", "Фрагменты задом наперёд · {script}"),
-    "recipe_tresillo": ("Tresillo · {script}", "Тресильо · {script}"),
-    "recipe_sparse": ("Sparse cuts · {script}", "Редкие фрагменты · {script}"),
-    "recipe_pattern": ("Draw a rhythm · {script}", "Нарисовать ритм · {script}"),
-    "recipe_rotate": ("Shift the rhythm · {script}", "Сдвинуть ритм · {script}"),
-    "recipe_poly": ("4 against 3 · {script}", "4 против 3 · {script}"),
-    "recipe_mirror": ("Mirror the rhythm · {script}", "Отразить ритм · {script}"),
-    "recipe_speed": ("Slow the grains · {script}", "Замедлить зёрна · {script}"),
-    "recipe_aksak": ("Nine-step aksak · {script}", "Аксак на девять шагов · {script}"),
+    "idea_shuffle": ("Shuffle phrases · {script}", "Перемешать фразы · {script}"),
+    "idea_slower": ("Let the sound linger · {script}", "Растянуть звук · {script}"),
+    "idea_reverse": ("Play phrases backwards · {script}", "Фразы задом наперёд · {script}"),
+    "idea_longer": ("Shuffle longer phrases · {script}", "Перемешать более длинные фразы · {script}"),
+    "idea_accents": ("Space out the phrases · {script}", "Оставить паузы между фразами · {script}"),
     "edit_backwards": ("Reverse some cuts · {statement}", "Часть фрагментов назад · {statement}"),
     "edit_stretch": ("Slow the rhythm · {statement}", "Замедлить ритм · {statement}"),
     "style_rw": ("🔀 Rework", "🔀 Переделка"),

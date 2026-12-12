@@ -20,7 +20,7 @@ EVENTS = {
     "source": ("voice", "audio", "video", "video_note", "animation", "document", "link"),
     "choice": ("rw", "hs", "tr", "bm", "py", "ls", "lc", "rn", "ag", "au",
                "amc_rw", "amc_q", "amc_poly", "amc_lib", "amc_script", "gk_intro", "gk_edit"),
-    "outcome": ("audio", "voice", "video", "failed", "queue_full"),
+    "outcome": ("audio", "voice", "video", "ideas", "failed", "queue_full"),
 }
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS poll (

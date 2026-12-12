@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 import bot
 from bot_data import BotData, POLL_MAX_AGE, SUGGESTION_DAYS, SUGGESTION_MAX, USAGE_DAYS, main
 import commands
+import suggestions
 import strings
 import video
 
@@ -95,74 +96,74 @@ class RecipeMenuTests(unittest.TestCase):
     def press(self, callback, **fields):
         self.bot.on_button({"id": "test", "data": callback, "message": {"chat": self.chat, **fields}})
 
-    def test_examples_follow_type_and_duration_and_are_valid_scripts(self):
-        self.assertEqual(bot.recipe_ids({"voice": {"duration": 19}}, "voice"), ("pulse", "slow"))
-        self.assertEqual(bot.recipe_ids({"video": {}}, "video"), ("cuts", "reverse"))
-        self.assertEqual(bot.recipe_ids({"audio": {"duration": 19}}, "audio"), ("pulse", "reverse"))
-        self.assertEqual(bot.recipe_ids(self.source, "audio"), ("tresillo", "sparse"))
-        self.assertEqual(bot.recipe_ids({}, None), ("tresillo", "cuts"))
-        for recipe in bot.RECIPES.values():
-            self.assertEqual(commands.script_words("gk: " + recipe), (recipe.split(" | "), []))
-            self.assertNotRegex(recipe, r"\bslice\s+\d")
+    def test_equal_duration_inputs_generate_different_commands(self):
+        loud = (1000).to_bytes(2, "little", signed=True)
+        silence = bytes(2)
+        sustained = suggestions.analyse(loud * suggestions.RATE * 4)
+        pulse = suggestions.analyse((loud * 800 + silence * 3200) * 8)
+        self.assertGreater(sustained.beats, pulse.beats)
+        self.assertNotEqual(suggestions.scripts(sustained), suggestions.scripts(pulse))
+        self.assertIsNone(suggestions.analyse(silence * suggestions.RATE))
 
-    def test_menu_shows_the_script_each_recipe_runs(self):
+    def test_menu_buttons_encode_the_exact_commands(self):
+        for profile in (suggestions.Profile(1, 32, 0), suggestions.Profile(4, 56, 1)):
+            for page in (0, 1):
+                rows = json.loads(bot.recipe_keyboard("en", profile, page))["inline_keyboard"]
+                for row, (_, script) in zip(rows[:-1], suggestions.scripts(profile, page)):
+                    button = row[0]
+                    self.assertTrue(button["text"].endswith(script))
+                    self.assertLessEqual(len(button["callback_data"].encode()), 64)
+                    self.assertEqual(commands.script_words("gk: " + button["callback_data"][2:]),
+                                     (script.split(" | "), []))
+
+    def test_new_source_queues_audio_analysis(self):
         self.bot.on_message(self.source)
-        markup = self.bot.say.call_args.kwargs["markup"]
-        rows = json.loads(markup)["inline_keyboard"]
-        self.assertEqual(rows[0][0]["callback_data"], "recipe:3:tresillo")
-        self.assertTrue(rows[0][0]["text"].endswith(bot.RECIPES["tresillo"]))
-        self.assertEqual(rows[-1][0]["callback_data"], "more:tresillo,sparse")
-        self.assertEqual(rows[-1][0]["text"], "More GK ideas")
-        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
-        self.bot.enqueue.assert_not_called()
+        self.bot.enqueue.assert_called_once_with(123, self.source, [], "suggest", True, [], "en", None)
+        self.bot.say.assert_not_called()
 
-    def test_more_ideas_keeps_the_source_and_skips_recipes_just_shown(self):
-        self.bot.on_message({**self.source, "message_id": 43})
-        self.press("more:tresillo,sparse", reply_to_message=self.source)
-        first = json.loads(self.bot.say.call_args.kwargs["markup"])["inline_keyboard"]
-        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
+    def test_more_ideas_keeps_the_source_and_shows_other_scripts(self):
+        profile = suggestions.Profile(3, 48, 0)
+        first = json.loads(bot.recipe_keyboard("en", profile))["inline_keyboard"]
         self.press(first[-1][0]["callback_data"], reply_to_message=self.source)
         second = json.loads(self.bot.say.call_args.kwargs["markup"])["inline_keyboard"]
         first_ids = {row[0]["callback_data"] for row in first[:-1]}
         second_ids = {row[0]["callback_data"] for row in second[:-1]}
-        self.assertEqual(len(first_ids), 3)
+        self.assertEqual(len(first_ids), 2)
         self.assertEqual(len(second_ids), 3)
         self.assertFalse(first_ids & second_ids)
-        self.assertFalse(second_ids & {"recipe:3:tresillo", "recipe:3:sparse"})
+        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
         self.bot.enqueue.assert_not_called()
 
-    def test_old_all_styles_button_opens_more_ideas(self):
-        self.press("styles", reply_to_message=self.source)
-        rows = json.loads(self.bot.say.call_args.kwargs["markup"])["inline_keyboard"]
-        self.assertTrue(all(row[0]["callback_data"].startswith("recipe:") for row in rows[:-1]))
-        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
+    def test_legacy_recipe_and_more_buttons_reanalyse_the_original_source(self):
+        for callback in ("styles", "more:pulse", "recipe:3:pulse"):
+            with self.subTest(callback=callback):
+                self.bot.enqueue.reset_mock()
+                self.press(callback, reply_to_message=self.source)
+                self.bot.enqueue.assert_called_once_with(123, self.source, [], "suggest", True, [], "en", None)
 
     def test_recipe_targets_its_original_source_after_new_upload(self):
         self.bot.on_message({**self.source, "message_id": 43})
-        self.press("recipe:3:tresillo", reply_to_message=self.source)
-        self.bot.enqueue.assert_called_once_with(123, self.source, bot.RECIPES["tresillo"].split(" | "),
+        self.bot.enqueue.reset_mock()
+        self.press("g:slice *2 env 44|grid 2|pick random", reply_to_message=self.source)
+        self.bot.enqueue.assert_called_once_with(123, self.source, ["slice *2 env 44", "grid 2", "pick random"],
                                                  "script", False, [], "en", "gk_intro")
 
     def test_missing_original_source_does_not_render_newest_upload(self):
         self.bot.on_message(self.source)
-        self.press("recipe:3:tresillo")
+        self.bot.enqueue.reset_mock()
+        self.press("g:slice *2 env 44|grid 2|pick random")
         self.bot.enqueue.assert_not_called()
         self.bot.say.assert_called_with(123, strings.t("en", "no_longer_have"))
 
-    def test_old_recipe_button_refreshes_the_original_source_without_rendering(self):
-        self.bot.on_message({**self.source, "message_id": 43})
-        self.press("recipe:2:layer", reply_to_message=self.source)
-        self.bot.enqueue.assert_not_called()
-        self.assertEqual(self.bot.say.call_args.args[1], strings.t("en", "recipes_updated"))
-        self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
-
     def test_follow_up_preserves_seed_and_changes_one_operator(self):
-        words = ["seed 17", *bot.RECIPES["pulse"].split(" | ")]
-        markup = bot.recipe_keyboard("en", ("pulse", "slow"), "audio", words)
+        profile = suggestions.Profile(2, 44, 0)
+        script = suggestions.scripts(profile)[0][1]
+        words = ["seed 17", *script.split(" | ")]
+        markup = bot.recipe_keyboard("en", profile, result_kind="audio", used_script=words)
         rows = json.loads(markup)["inline_keyboard"]
         ids = [button["callback_data"] for row in rows for button in row]
         self.assertIn("edit:backwards", ids)
-        self.assertNotIn("recipe:3:pulse", ids)
+        self.assertNotIn("g:" + script.replace(" | ", "|"), ids)
         self.press("edit:backwards", caption="gk: " + " | ".join(words), reply_to_message=self.source)
         self.bot.enqueue.assert_called_once_with(123, self.source, [*words, "backwards 0.25"],
                                                  "script", True, [], "en", "gk_edit")
@@ -270,8 +271,9 @@ class LanguageTests(unittest.TestCase):
     def test_style_labels_exist_for_every_button(self):
         for key in bot.STYLES:
             self.assertIn("style_" + key, strings.TEXT)
-        for key in bot.RECIPES:
-            self.assertIn("recipe_" + key, strings.TEXT)
+        for page in (0, 1):
+            for key, _ in suggestions.scripts(suggestions.Profile(2, 44, 0), page):
+                self.assertIn("idea_" + key, strings.TEXT)
         for key in bot.SCRIPT_EDITS:
             self.assertIn("edit_" + key, strings.TEXT)
         for key in ("start", "styles", "commands", "help", "suggest"):

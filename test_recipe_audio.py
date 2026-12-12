@@ -8,10 +8,11 @@ import unittest
 import wave
 
 import bot
+import suggestions
 
 
 class RecipeAudioTests(unittest.TestCase):
-    def test_pulse_and_polyrhythm_move_grains_without_flattening_peaks(self):
+    def test_generated_starters_move_phrases_without_flattening_peaks(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             source = root / "phrase.wav"
@@ -27,11 +28,13 @@ class RecipeAudioTests(unittest.TestCase):
                     samples.append(round(32767 * sample))
                 file.writeframes(samples.tobytes())
 
-            for recipe in ("pulse", "poly"):
+            profile = bot.source_profile(source)
+            self.assertGreaterEqual(profile.beats, 2)
+            for recipe, script in suggestions.scripts(profile):
                 with self.subTest(recipe=recipe):
                     work = root / recipe
                     work.mkdir()
-                    words = ["seed 17", *bot.RECIPES[recipe].split(" | ")]
+                    words = ["seed 17", *script.split(" | ")]
                     bot.make_mix(source, words, "script", False, False, work)
                     edits = [tuple(map(int, row.split())) for row in (work / "grains.txt").read_text().splitlines()]
                     moved = sum(place != origin for place, origin, _ in edits)
