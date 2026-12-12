@@ -29,7 +29,7 @@ Public Telegram bot around `gk`. Local only: not part of the CC0 repository (it 
 - Test without Telegram: `./sandbox.sh python3 /app/bot.py --local "https://youtu.be/jNQXAC9IVRw amc seed 7" /tmp/o`
 - `python3 -m unittest test_recipe_audio` checks that the generated starters work through the bundled binary, move grains and keep the peaks intact on a synthetic phrase.
 - First-use exercises use `guest.py SESSION` with `start`, `send audio|voice|video`, `tap NUMBER`, or `say "TEXT"`. This runs the regular message, button and render handlers against a local Telegram substitute with generated media. `finish PASS|STUCK "OBSERVATION"` saves a verdict alongside the transcript. The live bot counts welcome, exploration and command-guide events in aggregate. It keeps no individual conversation transcripts.
-- `gk` is the GK release build from `5ae437f6c`. Filled slots keep their coverage through speed and stretch changes.
+- `gk` is the GK release build from `0e92a1f` (master, 2026-12-12 07:15Z). Filled slots keep their coverage through speed and stretch changes; `gk -e` writes into an existing OUT directory; a script `speed` quantises before the whole-track stretch.
 - Sources with more than 2 channels are downmixed to stereo by ffmpeg before gk: gk's MP3 export is mono or
   stereo only, so a 5.1 file would otherwise fail every job.
 - Cost of slowed inputs (measured on the 1f54546 build, a 10-minute 16-bit WAV): `s 0.25` takes about 90 s
