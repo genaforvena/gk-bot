@@ -204,21 +204,56 @@ class RecipeMenuTests(unittest.TestCase):
 
 
 class OutputCacheTests(unittest.TestCase):
-    def test_large_result_is_private_to_the_chat_and_expires(self):
+    def test_last_result_per_chat_replaces_earlier_and_expires(self):
         now = Mock(return_value=100.0)
         cache = OutputCache(ttl=10, limit=12, now=now)
         with TemporaryDirectory() as temp:
-            source, out = Path(temp) / "source.mp4", Path(temp) / "next.mp4"
-            source.write_bytes(b"audio")
-            cache.put(123, "result", source)
+            first, second, out = Path(temp) / "first.mp4", Path(temp) / "second.mp4", Path(temp) / "next.mp4"
+            first.write_bytes(b"first"), second.write_bytes(b"second")
+            cache.put(123, first)
+            cache.put(123, second)
             self.addCleanup(cache.directory.cleanup)
-            source.unlink()
-            self.assertIsNone(cache.get(456, "result", out))
-            self.assertEqual(cache.get(123, "result", out), out)
-            self.assertEqual(out.read_bytes(), b"audio")
+            first.unlink(), second.unlink()
+            self.assertEqual(cache.get(123, out), out)
+            self.assertEqual(out.read_bytes(), b"second")
+            self.assertEqual(len(list(Path(cache.directory.name).iterdir())), 1)
+            self.assertIsNone(cache.get(456, out))
             now.return_value = 110
-            self.assertIsNone(cache.get(123, "result", out))
+            self.assertIsNone(cache.get(123, out))
             self.assertFalse(list(Path(cache.directory.name).iterdir()))
+
+    def test_bot_result_job_uses_last_cached_output(self):
+        harness = bot.Bot.__new__(bot.Bot)
+        harness.lock = bot.threading.Lock()
+        harness.last = {}
+        harness.count = Mock()
+        harness.output_cache = OutputCache(ttl=60, limit=100)
+        self.addCleanup(harness.output_cache.directory.cleanup) if harness.output_cache.directory else None
+        with TemporaryDirectory() as temp:
+            original = Path(temp) / "orig.bin"
+            original.write_bytes(b"original")
+            cached = Path(temp) / "cached.bin"
+            cached.write_bytes(b"cached-result")
+            harness.output_cache.put(123, cached)
+            self.addCleanup(harness.output_cache.directory.cleanup)
+            seen = {}
+            harness.fetch_file = Mock(side_effect=AssertionError("telegram fetch must not run"))
+            harness.say = Mock(return_value={"message_id": 9})
+            harness.quietly = Mock()
+            delivered = {"audio": {"file_id": "new"}, "message_id": 50}
+            harness.api = Mock(return_value=delivered)
+            def fake_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None):
+                seen["src_bytes"] = Path(src).read_bytes()
+                out = work / "out.mp3"
+                out.write_bytes(b"rendered")
+                return out, "audio", ["seed 1"], []
+            with patch.object(bot, "make_mix", fake_mix), \
+                 patch.object(bot, "source_profile", lambda p: None):
+                result = harness.work(123, {"message_id": 7, "from": {"is_bot": True},
+                                           "audio": {"file_id": "older", "file_size": 999}},
+                                      [], "rw", True, [], 1, "en", 0.0)
+            self.assertEqual(result, "audio")
+            self.assertEqual(seen["src_bytes"], b"cached-result")
 
 
 class TimelineTests(unittest.TestCase):

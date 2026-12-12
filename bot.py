@@ -3,7 +3,7 @@
 
 Files beside this script: token (from @BotFather) and gk (binary). Anyone may use it, in private chats only.
 Job files live in a temporary directory. The queue and each chat's last source (for typed commands,
-one hour) live in memory. Large delivered files can be cached briefly for a next pass. Durable state
+one hour) live in memory. Each chat's last delivered output is cached briefly for a next pass. Durable state
 is aggregate usage and explicit suggestions. Stdlib only; shells out to gk, ffmpeg, ffprobe, yt-dlp
 and curl. One job at a time.
 """
@@ -531,11 +531,10 @@ class Bot:
             status("getting_file" if kind else "downloading_link")
             if kind:
                 meta = msg[kind]
-                identity = meta.get("file_unique_id") or meta.get("file_id")
-                if meta.get("file_size", 0) > IN_LIMIT and (msg.get("from") or {}).get("is_bot"):
-                    src = self.output_cache.get(chat, identity, work / "previous.bin")
+                if (msg.get("from") or {}).get("is_bot"):
+                    src = self.output_cache.get(chat, work / "previous.bin")
                     if src is None:
-                        raise Refused("result_expired")
+                        src = self.fetch_file(meta, work)
                 else:
                     src = self.fetch_file(meta, work)
             else:
@@ -566,13 +565,10 @@ class Bot:
                  "allow_sending_without_reply": "true", "reply_markup": recipe_keyboard(lang, profile, result_kind=as_kind)},
                 (as_kind, out), timeout=600,
             )
-            meta = delivered[as_kind]
-            identity = meta.get("file_unique_id") or meta.get("file_id")
-            if identity and meta.get("file_size", out.stat().st_size) > IN_LIMIT:
-                try:
-                    self.output_cache.put(chat, identity, out)
-                except OSError:
-                    print("bot cache: could not keep a large result", file=sys.stderr, flush=True)
+            try:
+                self.output_cache.put(chat, out)
+            except OSError:
+                print("bot cache: could not keep the last result", file=sys.stderr, flush=True)
             with self.lock:
                 current = self.last.get(chat)
                 if current is None or current[0] == requested:

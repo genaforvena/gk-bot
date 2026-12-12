@@ -1,7 +1,12 @@
-"""Short-lived cache for delivered files Telegram cannot send back to the bot."""
+"""Short-lived cache holding each chat's last delivered output.
 
-from pathlib import Path
+Telegram cannot send back files above its fetch limit, so the next pass
+needs a local copy. Only the last output per chat is kept: a new result
+replaces the previous one, and every command chains from that last result.
+"""
+
 import os
+from pathlib import Path
 import shutil
 import tempfile
 import threading
@@ -15,21 +20,21 @@ class OutputCache:
         self.ttl, self.limit, self.now = ttl, limit, now
         self.lock = threading.Lock()
 
-    def forget(self, key):
-        _, path, _ = self.entries.pop(key)
+    def forget(self, chat):
+        _, path, _ = self.entries.pop(chat)
         path.unlink(missing_ok=True)
 
     def _expire(self):
         now = self.now()
-        for key, (expires, _, _) in list(self.entries.items()):
+        for chat, (expires, _, _) in list(self.entries.items()):
             if expires <= now:
-                self.forget(key)
+                self.forget(chat)
 
     def expire(self):
         with self.lock:
             self._expire()
 
-    def put(self, chat, identity, result):
+    def put(self, chat, result):
         size = result.stat().st_size
         if size > self.limit:
             return
@@ -37,9 +42,8 @@ class OutputCache:
             self._expire()
             if self.directory is None:
                 self.directory = tempfile.TemporaryDirectory(prefix="gk-next-")
-            key = chat, identity
-            if key in self.entries:
-                self.forget(key)
+            if chat in self.entries:
+                self.forget(chat)
             while size + sum(entry[2] for entry in self.entries.values()) > self.limit:
                 self.forget(next(iter(self.entries)))
             with tempfile.NamedTemporaryFile(dir=self.directory.name, delete=False) as temp:
@@ -51,12 +55,12 @@ class OutputCache:
             except OSError:
                 path.unlink(missing_ok=True)
                 raise
-            self.entries[key] = (self.now() + self.ttl, path, size)
+            self.entries[chat] = (self.now() + self.ttl, path, size)
 
-    def get(self, chat, identity, destination):
+    def get(self, chat, destination):
         with self.lock:
             self._expire()
-            cached = self.entries.get((chat, identity))
+            cached = self.entries.get(chat)
             if cached:
                 shutil.copyfile(cached[1], destination)
         return destination if cached else None

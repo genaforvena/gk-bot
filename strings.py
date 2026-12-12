@@ -99,8 +99,6 @@ TEXT = {
                      "Не могу прочитать этот тип файла. Подходят аудио- и видеофайлы."),
     "no_sound": ("There is no sound in that one, and I work from the sound.",
                  "В этом файле нет звука, а я работаю со звуком."),
-    "result_expired": ("This result was too large for me to fetch again after its short cache expired. Send a shorter clip, or choose sound only on the previous pass.",
-                       "Этот результат слишком большой для повторной загрузки, а временная копия уже удалена. Пришлите отрывок короче или выберите «Только звук» на предыдущем проходе."),
     "only_links": ("I only open YouTube and SoundCloud links. Or send the file itself.",
                    "Я открываю только ссылки на YouTube и SoundCloud. Или пришлите сам файл."),
     "link_failed": ("I could not take that link: longer than 25 minutes, live, private or a playlist?",
