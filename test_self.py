@@ -87,6 +87,16 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(kept, ["grid 1"])
         self.assertEqual(dropped, ["nosuch 3", "evil /etc/passwd"])
 
+    def test_rounds_split_on_double_semicolon_only(self):
+        self.assertEqual(commands.rounds("gk: slice *2 | grid 2 fill ;; detect slower ;; slice /3"),
+                         [("script", ["slice *2", "grid 2 fill"]), ("detect", ("slower", 0)), ("script", ["slice /3"])])
+        # single semicolons inside amc values never split
+        self.assertEqual(commands.rounds("m poly pr 5;4 ;; detect"),
+                         [("amc", (["m", "poly", "pr", "5;4"], "poly")), ("detect", ("", 0))])
+        self.assertIsNone(commands.rounds("plain words no rounds at all"))
+        self.assertIsNone(commands.rounds("gk: slice *2 ;; ;; slice /3"))
+        self.assertIsNone(commands.rounds(" ;; ".join(["slice *2"] * 7)))
+
     def test_statement_limit_and_length_limit(self):
         kept, _ = commands.script_words("gk: " + " | ".join(["snap"] * 40))
         self.assertEqual(len(kept), commands.SCRIPT_MAX_STATEMENTS)

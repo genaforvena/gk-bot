@@ -145,6 +145,54 @@ def script_words(text):
     return (kept, dropped) if kept else None
 
 
+# Rounds: `;;` separates passes in one message. Each round is a normal script
+# (or amc line); a round starting with `detect` re-measures the rhythm from
+# that round's actual input before rendering, so the rhythm wobbles round
+# to round. The `;` inside amc values (pr 5;4, c 1,250;5000) is a single
+# semicolon and never splits.
+ROUNDS_MAX = 6
+ROUNDS_MAX_CHARS = 600
+ROUND_SEP = ";;"
+
+
+def rounds(text):
+    """Split a multi-round message into round texts, or None when it is single-round.
+
+    Returns a list of (kind, payload) where kind is "script", "detect" or "amc";
+    script payloads are statement lists from script_words(), amc payloads are
+    word lists from read(), detect payloads are (name, page).
+    """
+    body = text.strip()
+    if ROUND_SEP not in body or len(body) > ROUNDS_MAX_CHARS:
+        return None
+    parts = [part.strip() for part in body.split(ROUND_SEP)]
+    if len(parts) < 2 or len(parts) > ROUNDS_MAX:
+        return None
+    if any(not part for part in parts):
+        return None
+    out = []
+    for part in parts:
+        low = part.lower()
+        if low == "detect" or low.startswith("detect "):
+            bits = low.split()
+            name = bits[1] if len(bits) > 1 else ""
+            page = 0
+            if len(bits) > 2 and bits[2].isdigit():
+                page = int(bits[2])
+            out.append(("detect", (name, page)))
+            continue
+        found = script_words(part)
+        if found:
+            out.append(("script", found[0]))
+            continue
+        words, _dropped, _mode = read(part)
+        if words:
+            out.append(("amc", (words, _mode)))
+            continue
+        return None
+    return out
+
+
 def fill_grids(statements):
     """A plain Telegram grid uses the whole window."""
     for statement in statements:

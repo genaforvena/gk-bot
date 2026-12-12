@@ -462,7 +462,8 @@ class Bot:
             if name != "/amc":
                 return
         kind, link = self.source_of(msg)
-        script = commands.script_words(words_of(text))
+        multi = commands.rounds(words_of(text))
+        script = None if multi else commands.script_words(words_of(text))
         if script:
             words, dropped, mode = script[0], script[1], "script"
         else:
@@ -473,14 +474,21 @@ class Bot:
                 self.last[chat] = (time.time(), msg)
                 self.epoch[chat] = self.epoch.get(chat, 0) + 1
             self.output_cache.drop(chat)
-            if words or "amc" in text.lower().split():
+            if multi:
+                self.enqueue_rounds(chat, msg, multi, wants_audio_only(text), [], lang, first_is_follow=False)
+            elif words or "amc" in text.lower().split():
                 self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
                 self.enqueue(chat, msg, [], "suggest", True, [], lang, None)
             return
         replied = msg.get("reply_to_message")
         source = replied if replied and any(self.source_of(replied)) else self.remembered(chat)
-        if words or wants_audio_only(text):
+        if multi:
+            if source or self.remembered(chat):
+                self.enqueue_rounds(chat, source, multi, wants_audio_only(text), [], lang, first_is_follow=True)
+            else:
+                self.say(chat, strings.t(lang, "nice_command"))
+        elif words or wants_audio_only(text):
             if source or self.remembered(chat):
                 self.enqueue_follow(chat, source, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
@@ -609,6 +617,31 @@ class Bot:
     def enqueue_follow(self, chat, msg, words, mode, audio_only, dropped, lang, choice):
         """Queue a pass after this chat's latest mix, whatever message was tapped."""
         self.enqueue(chat, msg, words, mode, audio_only, dropped, lang, choice, follow=True)
+
+    def enqueue_rounds(self, chat, anchor, rounds, audio_only, dropped, lang, first_is_follow):
+        """Queue each `;;` round in order; rounds after the first chain onward."""
+        for index, (kind, payload) in enumerate(rounds):
+            follow = first_is_follow if index == 0 else True
+            if kind == "detect":
+                name, page = payload
+                marker = [f"detect:{name}:{page}"] if name else []
+                if follow:
+                    self.enqueue_follow(chat, anchor, marker, "detect", audio_only, [], lang, "analyse")
+                else:
+                    self.enqueue(chat, anchor, marker, "detect", audio_only, [], lang, "analyse")
+            elif kind == "script":
+                choice = "amc_script"
+                if follow:
+                    self.enqueue_follow(chat, anchor, payload, "script", audio_only, dropped if index == 0 else [], lang, choice)
+                else:
+                    self.enqueue(chat, anchor, payload, "script", audio_only, dropped if index == 0 else [], lang, choice)
+            else:  # amc
+                words, amc_mode = payload
+                choice = "amc_" + amc_mode
+                if follow:
+                    self.enqueue_follow(chat, anchor, words, amc_mode, audio_only, dropped if index == 0 else [], lang, choice)
+                else:
+                    self.enqueue(chat, anchor, words, amc_mode, audio_only, dropped if index == 0 else [], lang, choice)
 
     def finish_job(self):
         with self.lock:

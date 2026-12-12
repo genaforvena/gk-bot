@@ -51,7 +51,7 @@ TEXT = {
         "l 300 = ms)\nrv 0.3  chance of playing backwards\nc 1,250;5000,15000  frequency bands\n\n"
         "Grid (m q)\npat bembe · pat x..x..x.\nek 5 en 8  five hits in eight\nsw 66  swing · snap · nofill\n\n"
         "Polyrhythm (m poly)\npr 5;4;3\n\nLibrary (m lib)\nsim calm · con jumpy · lk 8 groups\n\n"
-        "Repeat a result\nseed 42\n\nExamples\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast",
+        "Repeat a result\nseed 42\n\nExamples\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast\n\nSeveral rounds in one message: separate them with ;; — each round renders in order on the latest mix, and a round starting with detect re-measures the rhythm first, so it wobbles:\ngk: slice *2 | grid 2 fill ;; detect slower ;; slice /3 | backwards 0.25",
         "Пришлите источник, затем ответьте на него скриптом GK или добавьте скрипт в подпись. Знак | разделяет шаги.\n"
         "gk: slice /3 env 44 | grid 1 fill | pick random\n"
         "GK находит доли в исходном звуке. grid 1 fill заполняет каждую долю короткими зёрнами. "
@@ -63,7 +63,7 @@ TEXT = {
         "l 300 = мс)\nrv 0.3  шанс проиграть назад\nc 1,250;5000,15000  полосы частот\n\n"
         "Сетка (m q)\npat bembe · pat x..x..x.\nek 5 en 8  пять ударов из восьми\nsw 66  свинг · snap · nofill\n\n"
         "Полиритм (m poly)\npr 5;4;3\n\nБиблиотека (m lib)\nsim calm · con jumpy · lk 8 groups\n\n"
-        "Повтор результата\nseed 42\n\nПримеры\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast",
+        "Повтор результата\nseed 42\n\nПримеры\nbembe slow\nm poly pr 7;4 ss 0.8\nchop reverse fast\n\nНесколько проходов одним сообщением: разделяйте их ;; — каждый проход рендерится по порядку на последнем миксе, а проход, начинающийся со слова detect, сначала перемеряет ритм, поэтому он «плавает»:\ngk: slice *2 | grid 2 fill ;; detect slower ;; slice /3 | backwards 0.25",
     ),
     "pick_style": ("Pick a style:", "Выберите стиль:"),
     "got_it_pick": ("I sampled your audio and chose {beats}-beat grains with faded edges. Tap an idea to hear it. You can copy the script from the result and change it.",
