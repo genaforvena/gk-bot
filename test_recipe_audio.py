@@ -38,7 +38,9 @@ class RecipeAudioTests(unittest.TestCase):
             self.assertGreaterEqual(profile.beats, 2)
             rng = random.Random(RNG_SEED)
             starters = (*suggestions.scripts(profile, rng=rng), *suggestions.scripts(profile, 1, rng=rng))
-            for index, (recipe, script) in enumerate(starters):
+            experiments = [(key, command.removeprefix("gk: ")) for key in suggestions.DIRECTIONS
+                           for command in suggestions.explorations(key, profile)]
+            for index, (recipe, script) in enumerate([*starters, *experiments]):
                 with self.subTest(recipe=recipe):
                     work = root / f"{index:02}-{recipe}"
                     work.mkdir()

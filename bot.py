@@ -275,12 +275,6 @@ def edit_command(words, edit):
     return "gk: " + " | ".join([*words, edit[1]])
 
 
-def suggestion_command(profile, name, page=0):
-    """A named suggestion as a copy-paste command, generated from this profile."""
-    script = suggestion_script(profile, name, page)
-    return "gk: " + script if script else make_random_command()
-
-
 RESHAPE_ROUNDS = 12
 
 
@@ -308,8 +302,9 @@ def recipe_keyboard(lang, profile, page=0, result_kind=None, edit_words=None):
         if profile:
             for name, script in suggestions.scripts(profile, page):
                 label = strings.t(lang, "next_pass", idea=strings.t(lang, "idea_" + name, script=script))
-                rows.append([copy_button(label, suggestion_command(profile, name, page))])
+                rows.append([copy_button(label, "gk: " + script)])
         rows.append([button("btn_next_more", "next:analyse"), button("btn_commands", "cm")])
+        rows.append([button("menu_how", "how")])
         rows.append([button("btn_reshape", "next:reshape"), button("btn_clear", "cq")])
         edit = script_edit(edit_words) if edit_words else None
         if edit:
@@ -321,10 +316,10 @@ def recipe_keyboard(lang, profile, page=0, result_kind=None, edit_words=None):
     if profile:
         for name, script in suggestions.scripts(profile, page):
             rows.append([copy_button(strings.t(lang, "idea_" + name, script=script),
-                                     suggestion_command(profile, name, page))])
+                                     "gk: " + script)])
     more = profile.button(1 - page) if profile else "analyse"
     rows.append([button("btn_more", more), button("btn_commands", "cm")])
-    rows.append([button("btn_reshape", "reshape")])
+    rows.append([button("menu_how", "how"), button("btn_reshape", "reshape")])
     draft = make_random_command()
     rows.append([{"text": strings.t(lang, "btn_random"), "copy_text": {"text": draft}}])
     return json.dumps({"inline_keyboard": rows})
@@ -337,6 +332,7 @@ class Bot:
         self.pending = 0  # jobs queued or rendering; memory only
         self._running = False
         self.last = {}  # chat id -> (time, message with the source); memory only
+        self.profiles = {}  # chat -> (monotonic time, last measured profile)
         self.epoch = {}  # chat id -> chain generation; a new upload starts a new chain
         self.lock = threading.Lock()
         self.output_cache = OutputCache()
@@ -461,6 +457,35 @@ class Bot:
             return {"message_id": 0, "chat": {"id": chat}}
         return None
 
+    def remember_profile(self, chat, epoch, profile):
+        with self.lock:
+            if self.epoch.get(chat, 0) != epoch:
+                return
+            self.profiles.pop(chat, None)
+            if profile:
+                if len(self.profiles) >= 512:
+                    self.profiles.pop(next(iter(self.profiles)))
+                self.profiles[chat] = (time.monotonic(), profile)
+
+    def how(self, chat, lang, request):
+        key = suggestions.direction(request)
+        if key is None:
+            text = strings.t(lang, "how_prompt" if not request else "how_unknown")
+            rows = [[{"text": strings.t(lang, "try_" + name), "callback_data": "how:" + name}]
+                    for name in suggestions.DIRECTIONS]
+        else:
+            with self.lock:
+                at, profile = self.profiles.get(chat, (0, None))
+                if time.monotonic() - at >= REMEMBER_SECONDS:
+                    profile = None
+                    self.profiles.pop(chat, None)
+            scripts = suggestions.explorations(key, profile)
+            intro = strings.t(lang, "how_sample" if profile else "how_general")
+            text = "\n\n".join([intro, strings.t(lang, "how_" + key), *scripts,
+                                  strings.t(lang, "how_copy")])
+            rows = [[copy_button(script, script)] for script in scripts]
+        self.say(chat, text, markup=json.dumps({"inline_keyboard": rows}))
+
     def on_message(self, msg):
         chat = msg.get("chat", {})
         if chat.get("type") != "private":
@@ -471,6 +496,9 @@ class Bot:
         if text.startswith("/"):
             command = text.split(maxsplit=1)
             name = command[0].split("@")[0].lower()
+            if name == "/how":
+                self.how(chat, lang, command[1] if len(command) == 2 else "")
+                return
             if name == "/suggest" and msg.get("text"):
                 self.suggest(chat, lang, command[1].strip() if len(command) == 2 else "")
                 return
@@ -504,6 +532,7 @@ class Bot:
             self.count("source", kind or "link")
             with self.lock:
                 self.last[chat] = (time.time(), msg)
+                self.profiles.pop(chat, None)
                 self.epoch[chat] = self.epoch.get(chat, 0) + 1
             self.output_cache.drop(chat)
             if multi:
@@ -536,6 +565,10 @@ class Bot:
             return
         chat = chat["id"]
         lang = strings.lang_of(press.get("from"))
+        if data == "how" or (data or "").startswith("how:"):
+            aliases = suggestions.DIRECTIONS.get(data.removeprefix("how:"))
+            self.how(chat, lang, aliases[0] if aliases else "")
+            return
         if data == "cq":
             dropped = self.clear_queue(chat)
             self.say(chat, strings.t(lang, "queue_cleared", count=dropped))
@@ -745,7 +778,8 @@ class Bot:
             if mode == "suggest":
                 status("analysing_source")
                 profile = source_profile(src)
-                self.say(chat, strings.t(lang, "got_it_pick", beats=profile.beats),
+                self.remember_profile(chat, epoch, profile)
+                self.say(chat, strings.t(lang, "got_it_pick"),
                          reply_to=msg["message_id"], markup=recipe_keyboard(lang, profile))
                 self.quietly("deleteMessage", {"chat_id": chat, "message_id": status_id})
                 return "ideas"
@@ -781,6 +815,7 @@ class Bot:
                 "allow_sending_without_reply": "true", "reply_markup": recipe_keyboard(lang, out_profile, result_kind=as_kind, edit_words=used if mode == "script" else None)},
                 (as_kind, out), timeout=600,
             )
+            self.remember_profile(chat, epoch, out_profile)
             if self.epoch.get(chat, 0) == epoch:
                 try:
                     self.output_cache.put(chat, out)
@@ -825,7 +860,7 @@ class Bot:
     def introduce(self):
         """Bot profile and command menu, once per start: English by default, Russian for ru-language clients."""
         for lang, code in (("en", None), ("ru", "ru")):
-            menu = [(c, strings.t(lang, "menu_" + c)) for c in ("start", "styles", "commands", "clear", "help", "suggest")]
+            menu = [(c, strings.t(lang, "menu_" + c)) for c in ("start", "how", "styles", "commands", "clear", "help", "suggest")]
             extra = {"language_code": code} if code else {}
             self.quietly("setMyCommands", {"commands": json.dumps([{"command": c, "description": d} for c, d in menu]),
                                            **extra})

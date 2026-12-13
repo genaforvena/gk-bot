@@ -40,7 +40,7 @@ TEXT = {
         "источников, стилей и результатов. Последний файл хранится на этом сервере до отправки нового, поэтому работа продолжается после перезапусков. /suggest передаёт вашу идею команде GK на срок до 30 дней.\nКод: github.com/genaforvena/grainneukeln",
     ),
     "guide": (
-        "How GK works\n"
+        "How GK works\nTry /how shuffle phrases for two scripts to play with.\n"
         "GK listens to your file, finds its beat, cuts it into grains (short slices of sound and picture), then rearranges those grains into a new rhythm. You describe the rearrangement with a script — a chain of steps separated by | :\n\n"
         "gk: slice /3 env 44 | grid 1 fill | pick random\n\n"
         "Read it left to right:\n"
@@ -79,7 +79,7 @@ TEXT = {
         "bembe slow\n"
         "m poly pr 7;4 ss 0.8\n"
         "chop reverse fast",
-        "Как работает GK\n"
+        "Как работает GK\nПопробуйте /how перемешать фразы для двух вариантов скрипта.\n"
         "GK слушает ваш файл, находит его долю, режет его на зёрна (короткие кусочки звука и картинки), а потом переставляет эти зёрна в новый ритм. Перестановку вы описываете скриптом — цепочкой шагов через |:\n\n"
         "gk: slice /3 env 44 | grid 1 fill | pick random\n\n"
         "Читайте слева направо:\n"
@@ -120,8 +120,34 @@ TEXT = {
         "chop reverse fast",
     ),
     "pick_style": ("Pick a style:", "Выберите стиль:"),
-    "got_it_pick": ("I sampled your audio and chose {beats}-beat grains with faded edges. Tap an idea to hear it. You can copy the script from the result and change it.",
-                    "Я проанализировал начало записи и подобрал зёрна со сглаженными краями. Длина зерна в долях — {beats}. Нажмите на идею, чтобы её услышать. Скрипт из результата можно скопировать и изменить."),
+    "got_it_pick": ("I sampled your audio. Tap to copy an idea, then paste, change it or send it. Try /how shuffle phrases for two ways in.",
+                    "Я послушал начало записи. Нажмите на идею, вставьте скрипт, измените или отправьте его. Попробуйте /how перемешать фразы."),
+    "menu_how": ("find scripts to try", "подобрать скрипты для эксперимента"),
+    "how_prompt": ("What would you like to try? Send /how shuffle phrases or tap an idea for two scripts.",
+                   "Что хочется попробовать? Отправьте /how перемешать фразы или выберите идею, чтобы получить два скрипта."),
+    "how_unknown": ("I don’t know that one yet. Try one of these directions.",
+                    "Пока не знаю, что тут предложить. Попробуйте одну из этих идей."),
+    "how_sample": ("Two experiments based on the last audio I sampled here.",
+                   "Два эксперимента с учётом последнего звука, который я здесь анализировал."),
+    "how_general": ("Two starting points you can try on any track.",
+                    "Две отправные точки для эксперимента с любым треком."),
+    "how_copy": ("Tap to copy. Paste, tweak and send to try it on your latest mix. Each run can surprise you.",
+                 "Нажмите, чтобы скопировать. Вставьте, измените и отправьте для следующего прохода. Каждый раз может получиться что-то новое."),
+    "try_shuffle": ("shuffle phrases", "перемешать фразы"),
+    "how_shuffle": ("Try treating a few beats as a phrase. Change slice and grid together. Listen for where pick random lands, even mid-word.",
+                    "Представьте, что фраза длится несколько долей. Меняйте slice и grid вместе. Послушайте, куда попадёт pick random, хоть на середину слова."),
+    "try_smooth": ("less choppy", "плавнее"),
+    "how_smooth": ("Give each cut more time. Try longer slices with faded edges. Turn env down to hear the joins.",
+                   "Дайте фрагментам больше времени. Попробуйте длинные зёрна с плавными краями. Уменьшите env, чтобы услышать стыки."),
+    "try_chop": ("shorter grains", "короче зёрна"),
+    "how_chop": ("Keep the grid. Try filling it with half-beat cuts, then quarter beats. What survives?",
+                 "Оставьте сетку. Заполните её половинками доли, потом четвертями. Что останется узнаваемым?"),
+    "try_reverse": ("sometimes backwards", "иногда задом наперёд"),
+    "how_reverse": ("Give each cut a chance to turn around. Try one chance in four, then one in two.",
+                    "У каждого фрагмента есть шанс зазвучать наоборот. Попробуйте сначала один шанс из четырёх, потом один из двух."),
+    "try_slow": ("slow down", "медленнее"),
+    "how_slow": ("Slow the sound inside each grain with speed. Listen to the pitch against the steady grid.",
+                 "Замедлите звук внутри каждого зерна с помощью speed. Послушайте, как меняется высота звука на той же сетке."),
     "more_ideas": ("A few more scripts to try on this source.", "Ещё несколько скриптов для этого источника."),
     "nice_command": ("Nice command. Now send me the audio, video or link to use it on.",
                      "Хорошая команда. Теперь пришлите аудио, видео или ссылку, к которым её применить."),

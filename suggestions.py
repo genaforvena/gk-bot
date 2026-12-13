@@ -146,3 +146,49 @@ def scripts(profile, page=0, rng=None):
         if script not in seen:
             out.append((name, script))
     return tuple(out)
+
+
+# Match whole requests. A negation or an extra constraint deserves a new
+# question, never a partial match that silently discards it.
+DIRECTIONS = {
+    "shuffle": ("shuffle phrases", "shuffle", "rearrange phrases", "shuffle the phrases",
+                "перемешать фразы", "перемешай фразы"),
+    "smooth": ("less choppy", "make it less choppy", "smoother", "longer grains",
+               "плавнее", "сделай плавнее", "длиннее зёрна"),
+    "chop": ("shorter grains", "chop", "more cuts", "chop it up", "more choppy",
+             "короче зёрна", "мельче", "больше нарезки"),
+    "reverse": ("sometimes backwards", "occasionally backwards", "reverse some cuts",
+                "reverse some phrases", "иногда задом наперёд", "иногда задом наперед"),
+    "slow": ("slow down", "slower", "slow it down", "slow", "медленнее", "замедлить"),
+}
+
+
+def direction(request):
+    words = " ".join(request.casefold().strip(" ?!.").split())
+    for prefix in ("how do i ", "how to ", "can you ", "please ", "как ", "пожалуйста "):
+        if words.startswith(prefix):
+            words = words[len(prefix):]
+            break
+    return next((key for key, aliases in DIRECTIONS.items() if words in aliases), None)
+
+
+def explorations(key, profile):
+    """Two related experiments. Keep the rest of the recipe readable."""
+    beats, fade = (profile.beats, profile.fade) if profile else (2, 44)
+
+    def cut(length, grid=beats, tail=""):
+        return f"gk: slice {length} env {fade} | grid {grid} fill | pick random{tail}"
+
+    if key == "shuffle":
+        other = beats * 2 if beats <= 2 else beats - 2
+        return cut(f"*{beats}", beats), cut(f"*{other}", other)
+    if key == "smooth":
+        fade = max(48, fade)
+        return cut(f"*{beats + 1}", beats + 1), cut(f"*{beats + 2}", beats + 2)
+    if key == "chop":
+        return cut("/2"), cut("/4")
+    if key == "reverse":
+        return tuple(cut(f"*{beats}", tail=f" | backwards {p}") for p in ("0.25", "0.5"))
+    if key == "slow":
+        return tuple(cut(f"*{beats}", tail=f" | speed {s}") for s in ("0.9", "0.75"))
+    raise ValueError("unknown exploration")

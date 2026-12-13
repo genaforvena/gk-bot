@@ -126,6 +126,7 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.lock = bot.threading.Lock()
         self.bot.last = {}
         self.bot.epoch = {}
+        self.bot.profiles = {}
         self.bot.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
         self.bot.output_cache = OutputCache(ttl=60, limit=1000)
         self.bot.count = Mock()
@@ -165,11 +166,62 @@ class RecipeMenuTests(unittest.TestCase):
                 result = json.loads(bot.recipe_keyboard("en", profile, page, "audio", edit_words=["seed 17", "slice *2 env 44", "grid 2 fill"]))["inline_keyboard"]
                 rflat = [b for row in result for b in row]
                 rcallbacks = [b["callback_data"] for b in rflat if "callback_data" in b]
-                self.assertEqual(rcallbacks, ["ag", "au", "next:analyse", "cm", "next:reshape", "cq"])
+                self.assertEqual(rcallbacks, ["ag", "au", "next:analyse", "cm", "how", "next:reshape", "cq"])
                 rcopies = [b["copy_text"]["text"] for b in rflat if "copy_text" in b]
                 self.assertEqual(len(rcopies), len(suggestions.scripts(profile, page)) + 2)  # + edit + random
                 for text in rcopies:
                     self.assertEqual(commands.script_words(text)[1], [], text)
+
+    @patch.object(bot, "make_random_command", return_value="gk: grid 1")
+    def test_copy_matches_the_draw_on_each_button(self, random_button):
+        for kind in (None, "audio"):
+            with patch.object(suggestions, "scripts", side_effect=[
+                    (("reverse", "slice *3 | backwards"),)]) as draw:
+                rows = json.loads(bot.recipe_keyboard("en", suggestions.Profile(3, 42, 0),
+                                                      result_kind=kind))["inline_keyboard"]
+                draw.assert_called_once()
+                button = next(row[0] for row in rows if "slice *3" in row[0]["text"])
+                self.assertEqual(button["copy_text"]["text"], "gk: slice *3 | backwards")
+
+    def test_how_explores_without_queueing_or_saving_feedback(self):
+        self.bot.suggest = Mock()
+        def ask(text, lang="en", chat=123):
+            self.bot.on_message({"chat": dict(self.chat, id=chat), "text": text,
+                                 "from": {"language_code": lang}})
+            call = self.bot.say.call_args
+            return call.args[1], [row[0]["copy_text"]["text"] if "copy_text" in row[0] else row[0]["callback_data"] for row in
+                                  json.loads(call.kwargs["markup"])["inline_keyboard"]]
+        menu = ask("/how")[1]
+        self.assertIn("how:shuffle", menu)
+        self.press("how")
+        self.assertIn("how:shuffle", self.bot.say.call_args.kwargs["markup"])
+        self.press("how:shuffle")
+        self.assertIn("pick random", self.bot.say.call_args.args[1])
+        for lang in ("en", "ru"):
+            for action in ask("/how", lang)[1]:
+                example = "/how " + strings.t(lang, "try_" + action.split(":")[1])
+                body, copies = ask(example, lang)
+                self.assertEqual(len(set(copies)), 2)
+                for command in copies:
+                    self.assertIn(command, body)
+                    self.assertLessEqual(len(command), 256)
+                    self.assertEqual(commands.script_words(command)[1], [])
+        for unknown in ("do not shuffle phrases", "reverse | seed 90", "???"):
+            self.assertEqual(ask("/how " + unknown)[1], menu)
+        self.bot.epoch[123] = 2
+        profile = suggestions.Profile(4, 51, 0)
+        self.bot.remember_profile(123, 2, profile)
+        self.bot.remember_profile(123, 1, suggestions.Profile(1, 32, 1))
+        question = "/how How do I shuffle phrases?"
+        self.assertIn("slice *4 env 51", ask(question)[1][0])
+        self.assertNotIn("env 51", ask(question, chat=456)[1][0])
+        with patch.object(bot.time, "monotonic", return_value=bot.time.monotonic() + 3601):
+            self.assertNotIn("env 51", ask(question)[1][0])
+        self.bot.suggest.assert_not_called()
+        self.bot.enqueue.assert_not_called()
+        self.bot.remember_profile(123, 2, profile)
+        self.bot.on_message(self.source)
+        self.assertNotIn("env 51", ask(question)[1][0])
 
     def test_new_source_queues_audio_analysis(self):
         self.bot.on_message(self.source)
@@ -184,9 +236,9 @@ class RecipeMenuTests(unittest.TestCase):
         second = json.loads(self.bot.say.call_args.kwargs["markup"])["inline_keyboard"]
         first_ids = {b["callback_data"] for row in first for b in row if "callback_data" in b}
         second_ids = {b["callback_data"] for row in second for b in row if "callback_data" in b}
-        self.assertEqual(len(first_ids), 3)
-        self.assertEqual(len(second_ids), 3)
-        self.assertFalse((first_ids & second_ids) - {"cm", "reshape", "cq"})  # pages differ; chrome shared
+        self.assertEqual(len(first_ids), 4)
+        self.assertEqual(len(second_ids), 4)
+        self.assertFalse((first_ids & second_ids) - {"cm", "reshape", "cq", "how"})  # pages differ; chrome shared
         self.assertEqual(self.bot.say.call_args.kwargs["reply_to"], 42)
         self.bot.enqueue.assert_not_called()
 
@@ -270,6 +322,7 @@ class OutputCacheTests(unittest.TestCase):
         harness.count = Mock()
         harness.output_cache = OutputCache(ttl=60, limit=100)
         harness.epoch = {}
+        harness.profiles = {}
         harness.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
         self.addCleanup(harness.output_cache.directory.cleanup) if harness.output_cache.directory else None
         with TemporaryDirectory() as temp:
@@ -305,6 +358,7 @@ class OutputCacheTests(unittest.TestCase):
         harness.count = Mock()
         harness.output_cache = OutputCache(ttl=60, limit=100)
         harness.epoch = {}
+        harness.profiles = {}
         harness.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
         with TemporaryDirectory() as temp:
             cached = Path(temp) / "cached.bin"
@@ -341,6 +395,7 @@ class OutputCacheTests(unittest.TestCase):
         harness.lock = bot.threading.Lock()
         harness.last = {}
         harness.epoch = {}
+        harness.profiles = {}
         harness.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
         harness.count = Mock()
         harness.output_cache = OutputCache(ttl=60, limit=10_000)
@@ -380,6 +435,7 @@ class OutputCacheTests(unittest.TestCase):
         harness.lock = bot.threading.Lock()
         harness.last = {}
         harness.epoch = {}
+        harness.profiles = {}
         harness.output_cache = OutputCache(ttl=60, limit=1000)
         with TemporaryDirectory() as temp:
             root = Path(temp)
@@ -442,6 +498,7 @@ class QueueTests(unittest.TestCase):
         self.bot.pending = 0
         self.bot.last = {}
         self.bot.epoch = {}
+        self.bot.profiles = {}
         self.bot.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
         self.bot.say = Mock(return_value={"message_id": 1})
         self.bot.count = Mock()
