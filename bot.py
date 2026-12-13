@@ -493,6 +493,10 @@ class Bot:
         chat = chat["id"]
         lang = strings.lang_of(msg.get("from"))
         text = msg.get("text") or msg.get("caption") or ""
+        if not text.startswith("/") and suggestions.direction(text):
+            # A plain phrase request ("shuffle phrases") gets the scripts, like /how: no source needed.
+            self.how(chat, lang, text)
+            return
         if text.startswith("/"):
             command = text.split(maxsplit=1)
             name = command[0].split("@")[0].lower()

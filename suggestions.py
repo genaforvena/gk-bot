@@ -18,19 +18,20 @@ class Profile:
     fade: int
     gap: int
     accent: int = 2
+    span: int = 0
 
     def button(self, page):
-        return f"ideas:{self.beats}:{self.fade}:{self.gap}:{self.accent}:{page}"
+        return f"ideas:{self.beats}:{self.span}:{self.fade}:{self.gap}:{self.accent}:{page}"
 
 
 def decode_button(data):
     try:
-        _, beats, fade, gap, accent, page = data.split(":")
-        beats, fade, gap, accent, page = map(int, (beats, fade, gap, accent, page))
+        _, beats, span, fade, gap, accent, page = data.split(":")
+        beats, span, fade, gap, accent, page = map(int, (beats, span, fade, gap, accent, page))
     except ValueError:
         return None
-    if 1 <= beats <= 4 and 32 <= fade <= 56 and gap in (0, 1) and 1 <= accent <= 3 and page in (0, 1):
-        return Profile(beats, fade, gap, accent), page
+    if 1 <= beats <= 4 and 0 <= span <= 8 and 32 <= fade <= 56 and gap in (0, 1) and 1 <= accent <= 3 and page in (0, 1):
+        return Profile(beats, fade, gap, accent, span), page
     return None
 
 
@@ -67,7 +68,8 @@ def analyse(pcm):
     beats = 1 if len(levels) < 70 else min(4, max(2, round(phrase)))
     fade = min(56, max(32, round(40 + min(sustain, 2) * 6 - attack_rate)))
     accent = round(3 - min(attack_rate, 4) / 2)
-    return Profile(beats, fade, int(quiet >= 0.32), accent)
+    span = round(statistics.median([s / 50 for s in spans])) if spans else 0
+    return Profile(beats, fade, int(quiet >= 0.32), accent, min(8, max(0, span)))
 
 
 def _slice_stmt(rng, beats, fade):
@@ -109,14 +111,14 @@ def scripts(profile, page=0, rng=None):
     """
     import random as _random
     rng = rng or _random
-    beats, fade, gap = profile.beats, profile.fade, profile.gap
+    beats, fade, gap, span = profile.beats, profile.fade, profile.gap, profile.span
     out = []
     seen = set()
     for _ in range(12):
         if len(out) >= (2 if page == 0 else 4):
             break
         slice_s = _slice_stmt(rng, beats, fade)
-        grid_s = _grid_stmt(rng, beats, beats + 1)
+        grid_s = _grid_stmt(rng, beats, span or beats + 1)
         parts = [slice_s, grid_s, _pick_stmt(rng, gap)]
         tail = _tail_stmt(rng, profile)
         if tail:

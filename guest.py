@@ -26,6 +26,7 @@ class Guest(bot.Bot):
         self.jobs = queue.Queue()
         self.data_ready = False
         self.epoch = {}
+        self.profiles = {}
         self.state_dir = directory
         from current_file import CurrentFileStore
         self.current_files = CurrentFileStore(directory / "current")

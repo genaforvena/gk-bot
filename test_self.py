@@ -223,6 +223,21 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.on_message(self.source)
         self.assertNotIn("env 51", ask(question)[1][0])
 
+
+    def test_a_plain_phrase_request_answers_like_how(self):
+        # Suggestion #1: "shuffle phrases" typed without /how should return gk commands.
+        self.bot.on_message({"chat": self.chat, "text": "shuffle phrases", "from": {"language_code": "en"}})
+        body = self.bot.say.call_args.args[1]
+        self.assertIn("slice", body)
+        self.assertIn("pick random", body)
+        self.bot.enqueue.assert_not_called()
+        self.bot.on_message({"chat": self.chat, "text": "less choppy", "from": {"language_code": "ru"}})
+        self.assertIn("grid", self.bot.say.call_args.args[1])
+        # Ordinary words are untouched: no direction match, the usual reply stays.
+        self.bot.say.reset_mock()
+        self.bot.on_message({"chat": self.chat, "text": "hello there", "from": {"language_code": "en"}})
+        self.assertEqual(self.bot.say.call_args.args[1], strings.t("en", "not_understood"))
+
     def test_new_source_queues_audio_analysis(self):
         self.bot.on_message(self.source)
         self.bot.enqueue.assert_called_once_with(123, self.source, [], "suggest", True, [], "en", None)
