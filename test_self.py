@@ -583,6 +583,43 @@ class LanguageTests(unittest.TestCase):
             self.assertIn("menu_" + key, strings.TEXT)
 
 
+class LinkErrorTests(unittest.TestCase):
+    """A failed download says why, in words the user can act on, and never echoes the link or a title."""
+
+    def test_yt_dlp_lines_map_to_their_cause(self):
+        cases = {
+            "ERROR: [youtube] xyz: Private video. Sign in if you've been granted access": "link_private",
+            "ERROR: [youtube] xyz: Sign in to confirm your age. This video may be inappropriate": "link_private",
+            "ERROR: [youtube] xyz: Video unavailable. This live event will begin in 2 hours": "link_live",
+            "ERROR: [youtube] xyz: The uploader has not made this video available in your country": "link_region",
+            "ERROR: [youtube] xyz: Requested format is not available. Use --list-formats": "link_format",
+            "ERROR: [youtube] xyz: This video is unavailable": "link_gone",
+            "ERROR: [youtube] xyz: something new": "link_failed",
+        }
+        for line, key in cases.items():
+            self.assertEqual(bot.link_error_key(line), key, line)
+
+    def test_the_link_itself_is_never_classified_in(self):
+        self.assertEqual(bot.link_error_key(""), "link_failed")
+
+    def test_fetch_link_refuses_with_the_cause_and_hides_the_output(self):
+        link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        detail = "ERROR: [youtube] dQw4w9WgXcQ: Private video. Sign in if you've been granted access"
+        with TemporaryDirectory() as tmp, patch("bot.run", side_effect=bot.CommandError("yt-dlp", detail)):
+            with self.assertRaises(bot.Refused) as caught:
+                bot.fetch_link(link, Path(tmp), False)
+        self.assertEqual(caught.exception.key, "link_private")
+        self.assertNotIn("dQw4w9WgXcQ", caught.exception.text("en"))
+
+    def test_run_keeps_only_the_last_diagnostic_line(self):
+        failed = Mock(returncode=1, stdout="", stderr="WARNING: old\nERROR: first\nERROR: the reason\n")
+        with patch("bot.subprocess.run", return_value=failed):
+            with self.assertRaises(bot.CommandError) as caught:
+                bot.run(["yt-dlp", "x"])
+        self.assertEqual(caught.exception.tool, "yt-dlp")
+        self.assertEqual(caught.exception.detail, "ERROR: the reason")
+
+
 class VideoBitrateTests(unittest.TestCase):
     """The video's maxrate keeps a worst-case 5-minute result under the 49 MB output limit."""
 

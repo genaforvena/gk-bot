@@ -40,6 +40,14 @@ STYLES = {  # button id -> amc words (labels: strings.TEXT["style_" + id])
 SCRIPT_EDITS = {"backwards": "backwards 0.25", "stretch": "stretch 0.8"}
 
 
+class CommandError(Exception):
+    """A failed external command: its program name and last diagnostic line, never the whole output."""
+
+    def __init__(self, tool, detail=""):
+        super().__init__(tool)
+        self.tool, self.detail = tool, detail
+
+
 class Refused(Exception):
     """A message safe to show the user: a strings.TEXT key with its names, shown in the sender's language."""
 
@@ -54,7 +62,8 @@ class Refused(Exception):
 def run(cmd, timeout=600):
     p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
     if p.returncode:
-        raise Refused("tool_failed", tool=Path(str(cmd[0])).name)
+        lines = [line.strip() for line in p.stderr.splitlines() if line.strip()]
+        raise CommandError(Path(str(cmd[0])).name, lines[-1] if lines else "")
     return p.stdout
 
 
@@ -63,7 +72,7 @@ def probe(path):
         out = json.loads(run(["ffprobe", "-v", "error", *SAFE_IN, "-show_entries",
                               "format=duration,format_name:stream=codec_type,channels:stream_disposition=attached_pic",
                               "-of", "json", path], timeout=60))
-    except ValueError:
+    except (ValueError, CommandError):
         raise Refused("unknown_type") from None
     if not FORMATS & set(out.get("format", {}).get("format_name", "").split(",")):
         raise Refused("unknown_type")
@@ -100,13 +109,34 @@ def wants_audio_only(text):
     return "audio" in words_of(text).lower().split()
 
 
+LINK_ERRORS = (  # yt-dlp's own wording -> strings key; first match wins, never echoed to the user
+    (("private video", "sign in to confirm your age", "confirm you're not a bot", "members-only"), "link_private"),
+    (("live event", "is live", "premieres in"), "link_live"),
+    (("available in your country", "geo restrict", "blocked it in your country"), "link_region"),
+    (("requested format is not available", "no video formats found"), "link_format"),
+    (("video unavailable", "is unavailable", "does not exist", "removed by the uploader", "has been terminated"), "link_gone"),
+)
+
+
+def link_error_key(detail):
+    """The strings key for a yt-dlp failure line: what the user can do next, never the link or the title."""
+    low = detail.lower()
+    for needles, key in LINK_ERRORS:
+        if any(n in low for n in needles):
+            return key
+    return "link_failed"
+
+
 def fetch_link(link, work, audio_only):
     sound = audio_only or "soundcloud" in link
     fmt = "bestaudio/best" if sound else "bv*[height<=480]+ba/b[height<=480]/best"
     cmd = ["yt-dlp", "--ignore-config", "--no-cache-dir", "--no-playlist", "--playlist-items", "1",
            "--use-extractors", "youtube.*,soundcloud.*", "--match-filters",
            f"duration<={ACCEPT_SECONDS} & !is_live", "--max-filesize", "300M", "-f", fmt, "-o", work / "src.%(ext)s"]
-    run(cmd + ["--", link])
+    try:
+        run(cmd + ["--", link])
+    except CommandError as e:
+        raise Refused(link_error_key(e.detail)) from None
     got = [p for p in work.glob("src.*") if p.suffix != ".part"]
     if not got:
         raise Refused("link_failed")
@@ -124,7 +154,10 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
     wav = work / "in.wav"
     # gk's MP3 export is mono or stereo only (LAME), so a 5.1 or other multichannel source is mixed to stereo.
     downmix = ["-ac", "2"] if channels > 2 else []
-    run(["ffmpeg", "-v", "error", "-y", *SAFE_IN, "-i", src, "-vn", "-t", limit, "-ar", "44100", *downmix, wav])
+    try:
+        run(["ffmpeg", "-v", "error", "-y", *SAFE_IN, "-i", src, "-vn", "-t", limit, "-ar", "44100", *downmix, wav])
+    except CommandError:
+        raise Refused("unknown_type") from None
     grains, outdir = work / "grains.txt", work / "out"
     status("mixing")
     if mode == "script":  # a gk script (commands.script_words): one run; its edit list is the picture
@@ -137,7 +170,7 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
         mix, attempt = outdir / "script.wav", words
         try:
             run([HERE / "gk", "-e", " | ".join(words), wav, mix, "--dump-grains", grains], timeout=420)
-        except (Refused, subprocess.TimeoutExpired):
+        except (Refused, CommandError, subprocess.TimeoutExpired):
             raise Refused("no_mix")
         if not mix.exists():
             raise Refused("no_mix")
@@ -149,7 +182,7 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
         for attempt in attempts:
             try:
                 run([HERE / "gk", "--dump-grains", grains, wav, outdir, "amc", *attempt], timeout=420)
-            except (Refused, subprocess.TimeoutExpired):
+            except (Refused, CommandError, subprocess.TimeoutExpired):
                 continue
             if list(outdir.rglob("*.wav")):
                 break
@@ -169,18 +202,21 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
             if out.stat().st_size <= OUT_LIMIT:
                 return out, "video", attempt, notes
             notes.append(("video_too_big", {}))
-        except (Refused, ValueError, OSError):
+        except (Refused, CommandError, ValueError, OSError):
             notes.append(("video_failed", {}))
     out = work / ("mix.ogg" if as_voice else "mix.mp3")
     codec = ["-c:a", "libopus", "-b:a", "96k"] if as_voice else ["-c:a", "libmp3lame", "-b:a", "192k"]
-    run(["ffmpeg", "-v", "error", "-y", "-i", mix, *codec, out])
+    try:
+        run(["ffmpeg", "-v", "error", "-y", "-i", mix, *codec, out])
+    except CommandError:
+        raise Refused("no_mix") from None
     return out, "voice" if as_voice else "audio", attempt, notes
 
 
 def probe_length(path):
     try:
         return float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]).strip())
-    except ValueError:
+    except (ValueError, CommandError):
         return 0.0
 
 
