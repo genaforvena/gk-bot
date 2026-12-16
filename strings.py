@@ -204,6 +204,7 @@ TEXT = {
                       "видео слишком большое для Telegram, поэтому вот звук"),
     "video_failed": ("the video did not work, so here is the sound", "видео не получилось, поэтому вот звук"),
     "skipped_short": ("skipped: {words}", "пропущено: {words}"),
+    "gk_note": ("gk: {note}", "gk: {note}"),
     "tool_failed": ("{tool} could not handle this one.", "{tool} не смог обработать это."),
     "telegram_error": ("Telegram {method}: {description}", "Telegram {method}: {description}"),
     # buttons and style labels

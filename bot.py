@@ -60,11 +60,15 @@ class Refused(Exception):
 
 
 def run(cmd, timeout=600):
+    return run_process(cmd, timeout).stdout
+
+
+def run_process(cmd, timeout=600):
     p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
     if p.returncode:
         lines = [line.strip() for line in p.stderr.splitlines() if line.strip()]
         raise CommandError(Path(str(cmd[0])).name, lines[-1] if lines else "")
-    return p.stdout
+    return p
 
 
 def probe(path):
@@ -143,6 +147,10 @@ def fetch_link(link, work, audio_only):
     return got[0]
 
 
+def gk_notes(stderr):
+    """gk's dropped-statement notes (`note: ...` lines on stderr, own script words only), capped for a caption."""
+    return [("gk_note", {"note": line.strip()[5:].strip()[:200]}) for line in stderr.splitlines() if line.strip().startswith("note:")]
+
 def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None):
     """Return (result path, kind, words used, notes)."""
     duration, has_video, channels = probe(src)
@@ -169,9 +177,10 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
         outdir.mkdir()
         mix, attempt = outdir / "script.wav", words
         try:
-            run([HERE / "gk", "-e", " | ".join(words), wav, mix, "--dump-grains", grains], timeout=420)
+            gk_run = run_process([HERE / "gk", "-e", " | ".join(words), wav, mix, "--dump-grains", grains], timeout=420)
         except (Refused, CommandError, subprocess.TimeoutExpired):
             raise Refused("no_mix")
+        notes.extend(gk_notes(gk_run.stderr))
         if not mix.exists():
             raise Refused("no_mix")
     else:

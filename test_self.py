@@ -767,5 +767,13 @@ class ApiTests(unittest.TestCase):
                 b.api("getUpdates")
         self.assertEqual(caught.exception.names["description"], "curl: No such file or directory")
 
+    def test_gk_notes_keep_only_note_lines_capped_for_the_caption(self):
+        stderr = "wrote out.wav\nnote: 'layer' (dropped); use 'mix \"...\"'\nnote: 'slice 250%' (dropped)\n"
+        notes = bot.gk_notes(stderr)
+        self.assertEqual([strings.t("en", k, **n) for k, n in notes],
+                         ["gk: 'layer' (dropped); use 'mix \"...\"'", "gk: 'slice 250%' (dropped)"])
+        self.assertEqual(bot.gk_notes(""), [])
+        self.assertEqual(len(bot.gk_notes("note: " + "x" * 300)[0][1]["note"]), 200)
+
 if __name__ == "__main__":
     unittest.main()
