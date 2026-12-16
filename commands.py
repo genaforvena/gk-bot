@@ -108,7 +108,23 @@ SCRIPT_OPERATORS = ("grid", "slice", "pick", "euclid", "pat", "poly", "mute", "b
                     "speed", "ss", "snap", "stretch", "band", "seed")
 SCRIPT_MAX_STATEMENTS = 12
 SCRIPT_MAX_CHARS = 300
-SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%\-"]+')
+SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%\-"|]+')
+
+def _split_statements(body):
+    """Statements split on `|` outside double quotes, as gk-lang does (docs/language.md Syntax):
+    a `|` inside `mix "..."` or a quoted slot string is part of that one statement."""
+    parts, cur, in_quotes = [], [], False
+    for ch in body:
+        if ch == '"':
+            in_quotes = not in_quotes
+            cur.append(ch)
+        elif ch == "|" and not in_quotes:
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    parts.append("".join(cur))
+    return parts
 
 
 def _head(raw):
@@ -125,7 +141,7 @@ def script_words(text):
     if body.lower().startswith("gk:"):
         body = body[3:]
     elif "|" in body:
-        if not any(_head(raw) in SCRIPT_OPERATORS for raw in body.split("|")):
+        if not any(_head(raw) in SCRIPT_OPERATORS for raw in _split_statements(body)):
             return None
     else:
         words = body.split()
@@ -133,7 +149,7 @@ def script_words(text):
                                           and (words[1].isdigit() or words[1] == "fill"))):
             return None
     kept, dropped = [], []
-    for raw in body[:SCRIPT_MAX_CHARS].split("|"):
+    for raw in _split_statements(body[:SCRIPT_MAX_CHARS]):
         statement = " ".join(raw.split())
         if not statement:
             continue

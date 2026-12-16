@@ -101,6 +101,16 @@ class ScriptTests(unittest.TestCase):
         for op in operators:
             self.assertIn(op, commands.SCRIPT_OPERATORS, op)
 
+    def test_pipe_inside_quotes_does_not_split_a_statement(self):
+        # gk-lang: a `|` inside double quotes is literal (docs/language.md Syntax), so a quoted
+        # mix script or slot string is one statement; a naive split garbled both (found 2026-12-16).
+        self.assertEqual(commands.script_words('gk: mix "grid 1 | pat bembe"'),
+                         (['mix "grid 1 | pat bembe"'], []))
+        self.assertEqual(commands.script_words('gk: pat "x..x | x.x."'),
+                         (['pat "x..x | x.x."'], []))
+        self.assertEqual(commands.script_words('grid 1 | mix "grid 2 | pick random" | backwards 0.5'),
+                         (["grid 1", 'mix "grid 2 | pick random"', "backwards 0.5"], []))
+
     def test_rounds_split_on_double_semicolon_only(self):
         self.assertEqual(commands.rounds("gk: slice *2 | grid 2 fill ;; detect slower ;; slice /3"),
                          [("script", ["slice *2", "grid 2 fill"]), ("detect", ("slower", 0)), ("script", ["slice /3"])])
