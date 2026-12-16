@@ -60,6 +60,43 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(commands.read("m poly pr 1@120")[2], "poly")
 
 
+class ReadScriptTests(unittest.TestCase):
+    def test_legacy_words_become_gk_scripts(self):
+        self.assertEqual(commands.read_script("chop reverse"),
+                         (["slice /2", "grid 2", "pick random", "backwards 0.5"], [], "script"))
+        self.assertEqual(commands.read_script("bembe slow"),
+                         (["grid 1", "pat bembe", "stretch 0.8"], [], "script"))
+        self.assertEqual(commands.read_script("m poly pr 4;3"),
+                         (["grid 1", "poly 4 against 3"], [], "script"))
+        self.assertEqual(commands.read_script("ek 9 en 4"),
+                         (["grid 1", "euclid 4 4"], [], "script"))
+        self.assertEqual(commands.read_script("seed 7 rv 0.25"),
+                         (["seed 7", "slice *1", "grid 2", "pick random", "backwards 0.25"], [], "script"))
+
+    def test_lib_and_unsupported_settings_are_dropped_with_a_note(self):
+        self.assertEqual(commands.read_script("m lib sim lk 6"), ([], ["m lib"], "script"))
+        statements, dropped, _ = commands.read_script("m poly pr 4:1-2000;3")
+        self.assertEqual(statements, ["grid 1"])
+        self.assertEqual(dropped, ["pr 4:1-2000;3"])
+
+    def test_nothing_said_stays_nothing(self):
+        self.assertEqual(commands.read_script(""), ([], [], "script"))
+        self.assertEqual(commands.read_script("hello there"), ([], [], "script"))
+        self.assertEqual(commands.read_script("m lib sim"), ([], ["m lib"], "script"))
+
+    def test_every_style_is_a_valid_gk_script(self):
+        for style_id, words in bot.STYLES.items():
+            if words is None:
+                continue
+            with self.subTest(style_id=style_id):
+                self.assertEqual(commands.script_words(bot.style_command(style_id)),
+                                 (words, []))
+        for kind in range(40):
+            with patch.object(bot.random, "choice", side_effect=lambda seq: seq[kind % len(seq)]):
+                words = bot.surprise()
+            self.assertEqual(commands.script_words("gk: " + " | ".join(words)), (words, []))
+
+
 class ScriptTests(unittest.TestCase):
     def test_gk_prefix_or_bars_with_operators_make_a_script(self):
         self.assertEqual(commands.script_words("gk: grid 1 | pat tresillo | snap"),
@@ -121,9 +158,9 @@ class ScriptTests(unittest.TestCase):
     def test_rounds_split_on_double_semicolon_only(self):
         self.assertEqual(commands.rounds("gk: slice *2 | grid 2 fill ;; detect slower ;; slice /3"),
                          [("script", ["slice *2", "grid 2 fill"]), ("detect", ("slower", 0)), ("script", ["slice /3"])])
-        # single semicolons inside amc values never split
+        # single semicolons inside legacy values never split; legacy rounds become scripts
         self.assertEqual(commands.rounds("m poly pr 5;4 ;; detect"),
-                         [("amc", (["m", "poly", "pr", "5;4"], "poly")), ("detect", ("", 0))])
+                         [("script", ["grid 1", "poly 5 against 4"]), ("detect", ("", 0))])
         self.assertIsNone(commands.rounds("plain words no rounds at all"))
         self.assertIsNone(commands.rounds("gk: slice *2 ;; ;; slice /3"))
         self.assertIsNone(commands.rounds(" ;; ".join(["slice *2"] * 13)))
@@ -140,7 +177,7 @@ class ScriptTests(unittest.TestCase):
         self.assertIsNone(commands.rounds('gk: mix "a;;b"'))
         self.assertEqual(commands.script_words('gk: mix "a;;b"'), (['mix "a;;b"'], []))
         self.assertEqual(commands.rounds('m poly pr 5;4 ;; mix "a;;b" | grid 1'),
-                         [("amc", (["m", "poly", "pr", "5;4"], "poly")), ("script", ['mix "a;;b"', "grid 1"])])
+                         [("script", ["grid 1", "poly 5 against 4"]), ("script", ['mix "a;;b"', "grid 1"])])
 
     def test_statement_limit_and_length_limit(self):
         kept, _ = commands.script_words("gk: " + " | ".join(["snap"] * 40))
@@ -734,13 +771,13 @@ class BotDataTests(unittest.TestCase):
             self.bot.worker()
         code, summary = self.observe(self.data.usage, self.now)
         self.assertEqual(code, 0)
-        for metric in ("link=1", "amc_q=1", "audio=1"):
+        for metric in ("link=1", "amc_script=1", "audio=1"):
             self.assertIn(metric, summary)
         self.assertNotIn("private-source", summary)
         self.assertNotIn("42424242", summary)
         later = self.now + USAGE_DAYS * 86400
         self.data.poll(later)
-        self.assertIn("amc_q=0", self.observe(self.data.usage, later)[1])
+        self.assertIn("amc_script=0", self.observe(self.data.usage, later)[1])
         self.assertEqual(self.observe(self.data.usage, later + POLL_MAX_AGE + 1)[0], 3)
 
     def test_broken_store_preserves_normal_chat_and_does_not_acknowledge_suggestion(self):

@@ -1,4 +1,4 @@
-"""Forgiving reader for amc commands: keep what makes sense, drop the rest and say what was dropped.
+"""Forgiving reader for typed commands: map plain words and legacy amc keys to gk scripts; drop the rest with a note.
 
 Only the words listed here ever reach gk (so no file arguments such as src2), and numbers are clamped.
 """
@@ -16,8 +16,9 @@ FLAGS = ("snap", "nofill", "sim", "con")
 MODES = ("rw", "q", "poly", "lib")
 PLAIN_WORDS = {  # everyday words people type
     "slow": ["s", "0.8"], "fast": ["s", "1.25"], "reverse": ["rv", "0.5"], "backwards": ["rv", "1"],
-    "chop": ["l", "/2"], "glitch": ["m", "lib", "con"], "hypnotic": ["m", "lib", "sim"], "grid": ["m", "q"],
-    "polyrhythm": ["m", "poly"], "quantize": ["m", "q"], "library": ["m", "lib"], "rework": ["m", "rw"],
+    "chop": ["l", "/2"], "glitch": ["l", "/3", "env", "32", "rv", "0.25"],
+    "hypnotic": ["l", "*2", "env", "50"], "grid": ["m", "q"],
+    "polyrhythm": ["m", "poly"], "quantize": ["m", "q"], "rework": ["m", "rw"],
 }
 
 
@@ -100,6 +101,88 @@ def read(text):
     for key, value in kept.items():
         out += [key] if value is None else [key, value]
     return out, dropped, mode or "rw"
+
+
+def to_script(words, mode):
+    """Translate canonical amc words from read() into gk script statements.
+
+    Returns (statements, dropped). Unknown or non-v1 settings are dropped with a note.
+    """
+    opts = {}
+    i = 0
+    if words[:1] == ["m"] and len(words) > 1:
+        mode, i = words[1], 2
+    while i < len(words):
+        key = words[i]
+        if key in FLAGS:
+            opts[key] = None
+            i += 1
+        elif i + 1 < len(words):
+            opts[key] = words[i + 1]
+            i += 2
+        else:
+            return [], [key]
+    statements, dropped = [], []
+    seed = opts.pop("seed", None)
+    if seed is not None:
+        statements.append(f"seed {seed}")
+    if mode == "lib":
+        return [], ["m lib"]
+    if mode == "rw":
+        length = opts.pop("l", "*1")
+        env = opts.pop("env", None)
+        statements.append(f"slice {length}" + (f" env {env}" if env is not None else ""))
+        statements.append(f"grid {opts.pop('w', '2')}")
+        statements.append("pick random")
+    elif mode in ("q", "poly"):
+        length, env = opts.pop("l", None), opts.pop("env", None)
+        if length is not None or env is not None:
+            statements.append(f"slice {length or '*1'}" + (f" env {env}" if env is not None else ""))
+        statements.append(f"grid {opts.pop('w', '1')}")
+        pat, cyc = opts.pop("pat", None), opts.pop("cyc", None)
+        if pat is not None:
+            statements.append(f"pat {pat}" + (f" cyc {cyc}" if cyc is not None else ""))
+        ek, en = opts.pop("ek", None), opts.pop("en", None)
+        if mode == "q" and ek is not None:
+            statements.append(f"euclid {ek} {en or '8'}")
+        elif mode == "q" and en is not None:
+            dropped.append(f"en {en}")
+        if mode == "poly":
+            pr = opts.pop("pr", None)
+            if pr:
+                streams = pr.split(";")
+                if len(streams) >= 2 and all(stream.isdigit() for stream in streams):
+                    statements.append("poly " + " against ".join(streams))
+                else:
+                    dropped.append(f"pr {pr}")
+    else:
+        dropped.append(f"m {mode}")
+    opts.pop("nofill", None)
+    opts.pop("fg", None)
+    for key in ("rv", "ss", "snap"):
+        if key in opts:
+            value = opts.pop(key)
+            if key == "rv":
+                statements.append(f"backwards {value}" if value is not None else "backwards")
+            elif key == "ss":
+                statements.append(f"speed {value}")
+            else:
+                statements.append("snap")
+    stretch = opts.pop("s", None)
+    if stretch is not None:
+        statements.append(f"stretch {stretch}")
+    for key, value in opts.items():
+        dropped.append(key if value is None else f"{key} {value}")
+    return statements, dropped
+
+
+def read_script(text):
+    """Forgiving reader returning (script statements, dropped, "script")."""
+    words, dropped, mode = read(text)
+    if not words:
+        return [], [], "script"
+    statements, extra = to_script(words, mode)
+    return statements, dropped + extra, "script"
 
 
 # A script is a message that starts with `gk:` or has `|` between statements that start with an operator.
@@ -235,10 +318,13 @@ def rounds(text):
         if found:
             out.append(("script", found[0]))
             continue
-        words, _dropped, _mode = read(part)
-        if words:
-            out.append(("amc", (words, _mode)))
+        words, dropped, mode = read(part)
+        statements, extra = to_script(words, mode)
+        if statements:
+            out.append(("script", statements))
             continue
+        if dropped or extra:
+            return None
         return None
     return out
 

@@ -27,15 +27,15 @@ IN_LIMIT, OUT_LIMIT = (200_000_000, 200_000_000) if API_BASE else (20_000_000, 4
 HOSTS = ("youtube.com", "youtu.be", "soundcloud.com")
 FORMATS = {"ogg", "mp3", "wav", "flac", "aac", "aiff", "caf", "amr", "mov", "matroska", "avi", "mpegts", "mpeg"}
 SAFE_IN = ["-protocol_whitelist", "file,pipe"]
-STYLES = {  # button id -> amc words (labels: strings.TEXT["style_" + id])
-    "rw": [],
-    "hs": ["l", "/2", "ss", "0.9", "s", "0.85"],
-    "tr": ["m", "q", "pat", "tresillo", "snap"],
-    "bm": ["m", "q", "pat", "bembe", "snap"],
-    "py": ["m", "poly", "pr", "4;3"],
-    "ls": ["m", "lib", "sim", "lk", "6"],
-    "lc": ["m", "lib", "con", "lk", "8"],
-    "rn": None,  # surprise: random words
+STYLES = {  # button id -> script statements (labels: strings.TEXT["style_" + id])
+    "rw": ["slice *1", "grid 2", "pick random"],
+    "hs": ["slice /2", "grid 2", "speed 0.9", "stretch 0.85"],
+    "tr": ["slice /8", "grid 1", "pat tresillo", "snap"],
+    "bm": ["grid 1", "pat bembe", "snap"],
+    "py": ["grid 1", "poly 4 against 3"],
+    "ls": ["slice *2 env 50", "grid 2 fill", "pick random"],
+    "lc": ["slice /2 env 36", "grid 1 fill", "pick random", "backwards 0.25"],
+    "rn": None,  # surprise: random script
 }
 SCRIPT_EDITS = {"backwards": "backwards 0.25", "stretch": "stretch 0.8"}
 
@@ -168,48 +168,28 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
         raise Refused("unknown_type") from None
     grains, outdir = work / "grains.txt", work / "out"
     status("mixing")
-    if mode == "script":  # a gk script (commands.script_words): one run; its edit list is the picture
-        words = list(commands.fill_grids(words))
-        if not any(w.split()[0].lower() == "seed" for w in words):
-            seeded = [f"seed {random.randrange(1, 100000)}", *words]
-            if fits_script_menu(seeded):
-                words = seeded
-        outdir.mkdir()
-        mix, attempt = outdir / "script.wav", words
-        try:
-            gk_run = run_process([HERE / "gk", "-e", " | ".join(words), wav, mix, "--dump-grains", grains], timeout=420)
-        except (Refused, CommandError, subprocess.TimeoutExpired):
-            raise Refused("no_mix")
-        notes.extend(gk_notes(gk_run.stderr))
-        if not mix.exists():
-            raise Refused("no_mix")
-    else:
-        if "seed" not in words:
-            words = words + ["seed", str(random.randrange(1, 100000))]
-        # Forgive: if gk still refuses the line, keep only the style, and failing that rework it plainly.
-        attempts = [words] + ([["m", mode, "seed", words[-1]]] if mode != "rw" else []) + [["seed", words[-1]]]
-        for attempt in attempts:
-            try:
-                run([HERE / "gk", "--dump-grains", grains, wav, outdir, "amc", *attempt], timeout=420)
-            except (Refused, CommandError, subprocess.TimeoutExpired):
-                continue
-            if list(outdir.rglob("*.wav")):
-                break
-        else:
-            raise Refused("no_mix")
-        if attempt != words:
-            notes.append(("simplified", {}))
-        mix = sorted(outdir.rglob("*.wav"))[0]
+    outdir.mkdir()
+    words = list(commands.fill_grids(words))
+    if not any(w.split()[0].lower() == "seed" for w in words):
+        seeded = [f"seed {random.randrange(1, 100000)}", *words]
+        if fits_script_menu(seeded):
+            words = seeded
+    mix = outdir / "script.wav"
+    try:
+        gk_run = run_process([HERE / "gk", "-e", " | ".join(words), wav, mix, "--dump-grains", grains], timeout=420)
+    except (Refused, CommandError, subprocess.TimeoutExpired):
+        raise Refused("no_mix")
+    notes.extend(gk_notes(gk_run.stderr))
+    if not mix.exists():
+        raise Refused("no_mix")
     if picture:
         status("cutting_video")
         try:
-            grid = mode == "script" or (attempt[:1] == ["m"] and attempt[1] != "rw")  # the log's columns depend on the style
-            read_log = video.timeline_from_edits if grid else video.timeline_from_grains
-            timeline, total = read_log(grains.read_text())
+            timeline, total = video.timeline_from_edits(grains.read_text())
             out = work / "mix.mp4"
             video.render(src, timeline, total, mix, probe_length(mix), out, work, limit, run, SAFE_IN)
             if out.stat().st_size <= OUT_LIMIT:
-                return out, "video", attempt, notes
+                return out, "video", words, notes
             notes.append(("video_too_big", {}))
         except (Refused, CommandError, ValueError, OSError):
             notes.append(("video_failed", {}))
@@ -219,7 +199,7 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
         run(["ffmpeg", "-v", "error", "-y", "-i", mix, *codec, out])
     except CommandError:
         raise Refused("no_mix") from None
-    return out, "voice" if as_voice else "audio", attempt, notes
+    return out, "voice" if as_voice else "audio", words, notes
 
 
 def probe_length(path):
@@ -229,23 +209,17 @@ def probe_length(path):
         return 0.0
 
 
-def style_name(words, lang):
-    plain = [w for i, w in enumerate(words) if w != "seed" and (i == 0 or words[i - 1] != "seed")]
-    return next((strings.t(lang, "style_" + k) for k, w in STYLES.items() if w is not None and w == plain),
-                strings.t(lang, "style_own"))
-
-
 def surprise():
-    mode = random.choice(["q", "poly", "lib", "rw"])
-    if mode == "q":
-        words = ["m", "q", "pat", random.choice(commands.PATTERNS), "snap"]
-    elif mode == "poly":
-        words = ["m", "poly", "pr", random.choice(["5;4", "7;4", "3;2", "5;4;3", "7;5"])]
-    elif mode == "lib":
-        words = ["m", "lib", random.choice(["sim", "con"]), "lk", str(random.randrange(4, 12))]
+    kind = random.choice(["q", "poly", "rw"])
+    if kind == "q":
+        words = ["grid 1", f"pat {random.choice(commands.PATTERNS)}", "snap"]
+    elif kind == "poly":
+        ratios = random.choice(["5;4", "7;4", "3;2", "5;4;3", "7;5"]).split(";")
+        words = ["grid 1", "poly " + " against ".join(ratios)]
     else:
-        words = ["l", random.choice(["/2", "/4", "*2"]), "rv", random.choice(["0", "0.25", "0.5"])]
-    return words + (["s", random.choice(["0.85", "1.15"])] if random.random() < 0.3 else [])
+        words = [f"slice {random.choice(['/2', '/4', '*2'])}",
+                 f"backwards {random.choice(['0', '0.25', '0.5'])}"]
+    return words + ([f"stretch {random.choice(['0.85', '1.15'])}"] if random.random() < 0.3 else [])
 
 
 def make_random_command():
@@ -308,11 +282,9 @@ def suggestion_script(profile, name, page=0):
 
 
 def style_command(style_id):
-    """A fresh copy-paste command for a style button (plain amc words)."""
-    if style_id == "rn":
-        return " ".join(surprise())
-    words = STYLES.get(style_id) or []
-    return " ".join(words) if words else "l /2 rv 0.25"
+    """A fresh copy-paste script for a style button."""
+    words = surprise() if style_id == "rn" else STYLES.get(style_id)
+    return "gk: " + " | ".join(words or STYLES["rw"])
 
 
 def edit_command(words, edit):
@@ -576,7 +548,10 @@ class Bot:
         if script:
             words, dropped, mode = script[0], script[1], "script"
         else:
-            words, dropped, mode = commands.read(words_of(text).replace("/amc", " "))
+            words, dropped, mode = commands.read_script(words_of(text).replace("/amc", " "))
+        if not words and dropped and (kind or link or self.remembered(chat)):
+            self.say(chat, strings.t(lang, "not_understood") + strings.t(lang, "skipped", words=" ".join(dropped)[:200]))
+            return
         if kind or link:
             self.count("source", kind or "link")
             with self.lock:
@@ -586,7 +561,7 @@ class Bot:
             self.output_cache.drop(chat)
             if multi:
                 self.enqueue_rounds(chat, msg, multi, wants_audio_only(text), [], lang, first_is_follow=False)
-            elif words or "amc" in text.lower().split():
+            elif words:
                 self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
                 self.enqueue(chat, msg, [], "suggest", True, [], lang, None)
@@ -604,7 +579,8 @@ class Bot:
             else:
                 self.say(chat, strings.t(lang, "nice_command"))
         else:
-            self.say(chat, strings.t(lang, "not_understood"))
+            note = strings.t(lang, "skipped", words=" ".join(dropped)[:200]) if dropped else ""
+            self.say(chat, strings.t(lang, "not_understood") + note)
 
     def on_button(self, press):
         self.quietly("answerCallbackQuery", {"callback_query_id": press["id"]})
@@ -684,35 +660,26 @@ class Bot:
             self.say(chat, strings.t(lang, "no_longer_have"))
             return
         first = (shown.get("caption") or "").split("\n")[0]
-        if first.startswith("gk: "):  # a script result: again and styles re-run its statements with a new seed
-            if data not in ("ag", "au", "rn") and data not in STYLES:
-                return
-            found = commands.script_words(first)
-            if not found:
-                self.say(chat, strings.t(lang, "no_longer_have"))
-                return
-            words = found[0] if data == "au" else [w for w in found[0] if w.split()[0].lower() != "seed"]
-            audio_only = data == "au" or (data == "ag" and "video" not in shown)
-            self.enqueue_follow(chat, anchor, words, "script", audio_only, [], lang, data)
+        if data in ("rn", "au", "ag") and not first.startswith("gk: "):
             return
-        said = re.search(r"amc (.*)", shown.get("caption") or "")
-        said = said.group(1) if said else ""
-        if data != "au":  # "sound only" keeps the take; everything else gets a new seed
-            said = re.sub(r"seed \d+", "", said)
-        previous = commands.read(said)
-        audio_only = False
-        if data == "ag":
-            words, mode = previous[0], previous[2]
-            audio_only = "video" not in shown
-        elif data == "au":
-            words, mode, audio_only = previous[0], previous[2], True
-        elif data == "rn":
-            words, _, mode = commands.read(" ".join(surprise()))
-        elif data in STYLES:
-            words, _, mode = commands.read(" ".join(STYLES[data]))
+        if data in STYLES:
+            words = STYLES[data] or surprise()
+            self.enqueue_follow(chat, anchor, words, "script", "video" not in shown, [], lang, data)
+            return
+        if not first.startswith("gk: "):
+            return
+        found = commands.script_words(first)
+        if not found:
+            self.say(chat, strings.t(lang, "no_longer_have"))
+            return
+        if data == "au":
+            words, audio_only = found[0], True
+        elif data in ("ag", "rn"):
+            words = [w for w in found[0] if w.split()[0].lower() != "seed"]
+            audio_only = data == "ag" and "video" not in shown
         else:
             return
-        self.enqueue_follow(chat, anchor, words, mode, audio_only, [], lang, data)
+        self.enqueue_follow(chat, anchor, words, "script", audio_only, [], lang, data)
 
     def guide(self, lang):
         return strings.t(lang, "guide", patterns=" · ".join(commands.PATTERNS[:12]))
@@ -755,19 +722,12 @@ class Bot:
                     self.enqueue_follow(chat, anchor, marker, "detect", audio_only, [], lang, "analyse")
                 else:
                     self.enqueue(chat, anchor, marker, "detect", audio_only, [], lang, "analyse")
-            elif kind == "script":
+            else:
                 choice = "amc_script"
                 if follow:
                     self.enqueue_follow(chat, anchor, payload, "script", audio_only, dropped if index == 0 else [], lang, choice)
                 else:
                     self.enqueue(chat, anchor, payload, "script", audio_only, dropped if index == 0 else [], lang, choice)
-            else:  # amc
-                words, amc_mode = payload
-                choice = "amc_" + amc_mode
-                if follow:
-                    self.enqueue_follow(chat, anchor, words, amc_mode, audio_only, dropped if index == 0 else [], lang, choice)
-                else:
-                    self.enqueue(chat, anchor, words, amc_mode, audio_only, dropped if index == 0 else [], lang, choice)
 
     def finish_job(self):
         with self.lock:
@@ -848,7 +808,7 @@ class Bot:
             out, as_kind, used, notes = make_mix(src, words, mode, not audio_only, kind == "voice", work, status)
             if out.stat().st_size > OUT_LIMIT:
                 raise Refused("too_big_result")
-            caption = f"gk: {' | '.join(used)}" if mode == "script" else f"{style_name(used, lang)}\namc {' '.join(used)}"
+            caption = f"gk: {' | '.join(used)}"
             if dropped:
                 notes.append(("skipped_short", {"words": " ".join(dropped)[:150]}))
             if notes:
@@ -958,12 +918,15 @@ if __name__ == "__main__":
             if script:
                 words, dropped, mode = script[0], script[1], "script"
             else:
-                words, dropped, mode = commands.read(said)
+                words, dropped, mode = commands.read_script(said)
             audio_only = wants_audio_only(said)
+            if not words:
+                print("nothing to run | dropped", dropped)
+                raise SystemExit(0)
             src = fetch_link(link, Path(tmp), audio_only) if link else Path(first)
             out, kind, used, notes = make_mix(src, words, mode, not audio_only, False, Path(tmp))
             dest = outdir / out.name
             dest.write_bytes(out.read_bytes())
-            print(kind, dest.name, dest.stat().st_size, "| amc", " ".join(used), "| dropped", dropped, "|", notes)
+            print(kind, dest.name, dest.stat().st_size, "| script", " | ".join(used), "| dropped", dropped, "|", notes)
     else:
         Bot().serve()
