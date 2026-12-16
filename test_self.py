@@ -187,6 +187,15 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.rounds('m poly pr 5;4 ;; mix "a;;b" | grid 1'),
                          [("script", ["grid 1", "poly 5 against 4"]), ("script", ['mix "a;;b"', "grid 1"])])
 
+    def test_unquoted_semicolon_drops_the_statement_like_gk(self):
+        # gk-lang rejects an unquoted `;` anywhere in a statement; keeping it let gk exit 2 with
+        # no output (bot make_mix raised Refused no_mix, found 2026-12-16).
+        self.assertIsNone(commands.script_words("gk: grid 1 ;; foo"))
+        self.assertEqual(commands.script_words("gk: grid 1 ;; foo | slice *2"),
+                         (["slice *2"], ["grid 1 ;; foo"]))
+        self.assertEqual(commands.script_words('gk: mix "a;b" | grid 1'),
+                         (['mix "a;b"', "grid 1"], []))
+
     def test_statement_limit_and_length_limit(self):
         kept, _ = commands.script_words("gk: " + " | ".join(["snap"] * 40))
         self.assertEqual(len(kept), commands.SCRIPT_MAX_STATEMENTS)

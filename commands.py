@@ -225,6 +225,17 @@ def _head(raw):
     return words[0].lower() if words else ""
 
 
+def _unquoted_semicolon(statement):
+    """As gk-lang's unquoted_semicolon: `;` here is never a separator, so the statement is dropped."""
+    in_quotes = False
+    for ch in statement:
+        if ch == '"':
+            in_quotes = not in_quotes
+        elif ch == ";" and not in_quotes:
+            return True
+    return False
+
+
 def script_words(text):
     """(statements, dropped) for a message that is a script, or None when it is not one (or no statement is kept).
 
@@ -247,7 +258,7 @@ def script_words(text):
         if not statement:
             continue
         if (_head(statement) in SCRIPT_OPERATORS and SCRIPT_TEXT.fullmatch(statement)
-                and len(kept) < SCRIPT_MAX_STATEMENTS):
+                and not _unquoted_semicolon(statement) and len(kept) < SCRIPT_MAX_STATEMENTS):
             kept.append(statement)
         else:
             dropped.append(statement[:40])
