@@ -67,6 +67,13 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.script_words("grid 2 | pick random | backwards 0.2"),
                          (["grid 2", "pick random", "backwards 0.2"], []))
 
+    def test_escaped_quotes_keep_pipes_inside_one_statement(self):
+        self.assertEqual(
+            commands.script_words('gk: mix "grid 1 | mix \\"pat bembe\\"" | backwards 0.250'),
+            (['mix "grid 1 | mix \\"pat bembe\\""', "backwards 0.250"], []))
+        self.assertEqual(commands._split_rounds('mix "a \\" b";; grid 1'),
+                         ['mix "a \\" b"', " grid 1"])
+
     def test_plain_words_and_bars_without_operators_are_not_a_script(self):
         self.assertIsNone(commands.script_words("slow down please"))
         self.assertIsNone(commands.script_words("rumba | samba"))

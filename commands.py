@@ -108,13 +108,20 @@ SCRIPT_OPERATORS = ("grid", "slice", "pick", "euclid", "pat", "poly", "mute", "b
                     "speed", "ss", "snap", "stretch", "band", "seed")
 SCRIPT_MAX_STATEMENTS = 12
 SCRIPT_MAX_CHARS = 300
-SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%\-"|;]+')
+SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%\-"|;\\]+')
 
 def _split_statements(body):
     """Statements split on `|` outside double quotes, as gk-lang does (docs/language.md Syntax):
     a `|` inside `mix "..."` or a quoted slot string is part of that one statement."""
     parts, cur, in_quotes = [], [], False
-    for ch in body:
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if in_quotes and ch == "\\" and i + 1 < len(body) and body[i + 1] in ('"', "\\"):
+            cur.append(ch)
+            cur.append(body[i + 1])
+            i += 2
+            continue
         if ch == '"':
             in_quotes = not in_quotes
             cur.append(ch)
@@ -123,6 +130,7 @@ def _split_statements(body):
             cur = []
         else:
             cur.append(ch)
+        i += 1
     parts.append("".join(cur))
     return parts
 
@@ -178,7 +186,11 @@ def _split_rounds(body):
     i = 0
     while i < len(body):
         ch = body[i]
-        if ch == '"':
+        if in_quotes and ch == "\\" and i + 1 < len(body) and body[i + 1] in ('"', "\\"):
+            cur.append(ch)
+            cur.append(body[i + 1])
+            i += 2
+        elif ch == '"':
             in_quotes = not in_quotes
             cur.append(ch)
             i += 1
