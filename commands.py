@@ -97,7 +97,7 @@ def read(text):
             mode = "lib"
     if "ek" in kept and int(kept["ek"]) > int(kept.get("en", 8)):
         kept["ek"] = kept.get("en", "8")
-    out = ["m", mode] if mode and mode != "rw" else []
+    out = ["m", mode] if mode else []  # keep an explicit "m rw" too
     for key, value in kept.items():
         out += [key] if value is None else [key, value]
     return out, dropped, mode or "rw"
@@ -149,6 +149,8 @@ def to_script(words, mode):
             dropped.append(f"en {en}")
         if mode == "poly":
             pr = opts.pop("pr", None)
+            if pr is None:
+                pr = "4;3"  # docs/language.md: default pr is 4;3
             if pr:
                 streams = pr.split(";")
                 if len(streams) >= 2 and all(stream.isdigit() for stream in streams):
@@ -180,7 +182,7 @@ def read_script(text):
     """Forgiving reader returning (script statements, dropped, "script")."""
     words, dropped, mode = read(text)
     if not words:
-        return [], [], "script"
+        return [], dropped, "script"
     statements, extra = to_script(words, mode)
     return statements, dropped + extra, "script"
 
@@ -319,6 +321,8 @@ def rounds(text):
             out.append(("script", found[0]))
             continue
         words, dropped, mode = read(part)
+        if not words:
+            return None
         statements, extra = to_script(words, mode)
         if statements:
             out.append(("script", statements))

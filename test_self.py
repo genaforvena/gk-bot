@@ -72,6 +72,13 @@ class ReadScriptTests(unittest.TestCase):
                          (["grid 1", "euclid 4 4"], [], "script"))
         self.assertEqual(commands.read_script("seed 7 rv 0.25"),
                          (["seed 7", "slice *1", "grid 2", "pick random", "backwards 0.25"], [], "script"))
+        # bare polyrhythm / m poly use the default pr 4;3 (docs/language.md)
+        self.assertEqual(commands.read_script("polyrhythm"),
+                         (["grid 1", "poly 4 against 3"], [], "script"))
+        self.assertEqual(commands.read_script("m poly"),
+                         (["grid 1", "poly 4 against 3"], [], "script"))
+        self.assertEqual(commands.read_script("rework"),
+                         (["slice *1", "grid 2", "pick random"], [], "script"))
 
     def test_lib_and_unsupported_settings_are_dropped_with_a_note(self):
         self.assertEqual(commands.read_script("m lib sim lk 6"), ([], ["m lib"], "script"))
@@ -81,7 +88,7 @@ class ReadScriptTests(unittest.TestCase):
 
     def test_nothing_said_stays_nothing(self):
         self.assertEqual(commands.read_script(""), ([], [], "script"))
-        self.assertEqual(commands.read_script("hello there"), ([], [], "script"))
+        self.assertEqual(commands.read_script("hello there"), ([], ["hello", "there"], "script"))
         self.assertEqual(commands.read_script("m lib sim"), ([], ["m lib"], "script"))
 
     def test_every_style_is_a_valid_gk_script(self):
@@ -162,6 +169,7 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.rounds("m poly pr 5;4 ;; detect"),
                          [("script", ["grid 1", "poly 5 against 4"]), ("detect", ("", 0))])
         self.assertIsNone(commands.rounds("plain words no rounds at all"))
+        self.assertIsNone(commands.rounds("gk: grid 1 ;; foo"))
         self.assertIsNone(commands.rounds("gk: slice *2 ;; ;; slice /3"))
         self.assertIsNone(commands.rounds(" ;; ".join(["slice *2"] * 13)))
 
@@ -304,7 +312,8 @@ class RecipeMenuTests(unittest.TestCase):
         # Ordinary words are untouched: no direction match, the usual reply stays.
         self.bot.say.reset_mock()
         self.bot.on_message({"chat": self.chat, "text": "hello there", "from": {"language_code": "en"}})
-        self.assertEqual(self.bot.say.call_args.args[1], strings.t("en", "not_understood"))
+        self.assertTrue(self.bot.say.call_args.args[1].startswith(strings.t("en", "not_understood")))
+        self.assertIn("hello there", self.bot.say.call_args.args[1])
 
     def test_new_source_queues_audio_analysis(self):
         self.bot.on_message(self.source)
