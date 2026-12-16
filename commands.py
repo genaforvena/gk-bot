@@ -108,7 +108,7 @@ SCRIPT_OPERATORS = ("grid", "slice", "pick", "euclid", "pat", "poly", "mute", "b
                     "speed", "ss", "snap", "stretch", "band", "seed")
 SCRIPT_MAX_STATEMENTS = 12
 SCRIPT_MAX_CHARS = 300
-SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%\-"|]+')
+SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%\-"|;]+')
 
 def _split_statements(body):
     """Statements split on `|` outside double quotes, as gk-lang does (docs/language.md Syntax):
@@ -165,10 +165,32 @@ def script_words(text):
 # (or amc line); a round starting with `detect` re-measures the rhythm from
 # that round's actual input before rendering, so the rhythm wobbles round
 # to round. The `;` inside amc values (pr 5;4, c 1,250;5000) is a single
-# semicolon and never splits.
+# semicolon and never splits; a `;;` inside double quotes is data too,
+# as gk-lang treats a quoted `;` (lib.rs unquoted_semicolon), never a separator.
 ROUNDS_MAX = 12
 ROUNDS_MAX_CHARS = 1200
 ROUND_SEP = ";;"
+
+
+def _split_rounds(body):
+    """Rounds split on `;;` outside double quotes; quoted `;;` stays in its round."""
+    parts, cur, in_quotes = [], [], False
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if ch == '"':
+            in_quotes = not in_quotes
+            cur.append(ch)
+            i += 1
+        elif not in_quotes and body[i:i + 2] == ROUND_SEP:
+            parts.append("".join(cur))
+            cur = []
+            i += 2
+        else:
+            cur.append(ch)
+            i += 1
+    parts.append("".join(cur))
+    return parts
 
 
 def rounds(text):
@@ -179,9 +201,9 @@ def rounds(text):
     word lists from read(), detect payloads are (name, page).
     """
     body = text.strip()
-    if ROUND_SEP not in body or len(body) > ROUNDS_MAX_CHARS:
+    if len(body) > ROUNDS_MAX_CHARS:
         return None
-    parts = [part.strip() for part in body.split(ROUND_SEP)]
+    parts = [part.strip() for part in _split_rounds(body)]
     if len(parts) < 2 or len(parts) > ROUNDS_MAX:
         return None
     if any(not part for part in parts):

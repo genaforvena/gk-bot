@@ -121,6 +121,20 @@ class ScriptTests(unittest.TestCase):
         self.assertIsNone(commands.rounds("gk: slice *2 ;; ;; slice /3"))
         self.assertIsNone(commands.rounds(" ;; ".join(["slice *2"] * 13)))
 
+    def test_double_semicolon_inside_quotes_does_not_split_a_round(self):
+        # gk-lang treats a quoted `;` as data (quoted_semicolon_is_data), so a quoted
+        # `;;` inside mix/pat is never a round separator; a naive split garbled the round
+        # into script/amc fragments or dropped the message (found 2026-12-16).
+        self.assertEqual(commands.rounds('gk: mix "a;;b" | grid 1 ;; slice *2'),
+                         [("script", ['mix "a;;b"', "grid 1"]), ("script", ["slice *2"])])
+        self.assertEqual(commands.rounds('gk: grid 1 ;; mix "a;;b | grid 1"'),
+                         [("script", ["grid 1"]), ("script", ['mix "a;;b | grid 1"'])])
+        # a quoted `;;` alone is not a round separator at all, so single-round script path applies
+        self.assertIsNone(commands.rounds('gk: mix "a;;b"'))
+        self.assertEqual(commands.script_words('gk: mix "a;;b"'), (['mix "a;;b"'], []))
+        self.assertEqual(commands.rounds('m poly pr 5;4 ;; mix "a;;b" | grid 1'),
+                         [("amc", (["m", "poly", "pr", "5;4"], "poly")), ("script", ['mix "a;;b"', "grid 1"])])
+
     def test_statement_limit_and_length_limit(self):
         kept, _ = commands.script_words("gk: " + " | ".join(["snap"] * 40))
         self.assertEqual(len(kept), commands.SCRIPT_MAX_STATEMENTS)
