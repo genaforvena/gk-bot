@@ -59,6 +59,15 @@ class ReadTests(unittest.TestCase):
     def test_mode_word_is_honoured(self):
         self.assertEqual(commands.read("m poly pr 1@120")[2], "poly")
 
+    def test_plain_backwards_takes_an_optional_rv_value(self):
+        # bot-novice: "backwards 0.5" used to reverse everything and report 0.5 skipped
+        self.assertEqual(commands.read("backwards 0.5"), (["rv", "0.5"], [], "rw"))
+        self.assertEqual(commands.read("reverse 0.25"), (["rv", "0.25"], [], "rw"))
+        self.assertEqual(commands.read("backwards 9"), (["rv", "1"], [], "rw"))
+        self.assertEqual(commands.read("backwards please"), (["rv", "1"], [], "rw"))
+        self.assertEqual(commands.read_script("backwards 0.5"),
+                         (["slice *1", "grid 2", "pick random", "backwards 0.5"], [], "script"))
+
 
 class ReadScriptTests(unittest.TestCase):
     def test_legacy_words_become_gk_scripts(self):

@@ -62,14 +62,23 @@ def read(text):
     """Return (amc words, dropped words, mode). Empty words and no drops means nothing was said."""
     words = [w.strip() for w in text.split() if w.strip()][:60]
     queue = []
-    for w in words:
+    i = 0
+    while i < len(words):
+        w = words[i]
         low = w.lower()
+        if low in ("backwards", "reverse") and i + 1 < len(words):
+            value = number(words[i + 1], *NUMBERS["rv"])
+            if value is not None:
+                queue += ["rv", value]
+                i += 2
+                continue
         if low in PLAIN_WORDS:
             queue += PLAIN_WORDS[low]
         elif low in PATTERNS and (not queue or queue[-1].lower() != "pat"):
             queue += ["pat", low]
         elif low not in ("amc", "audio", "/amc", "and", "with", "please"):
             queue.append(w)
+        i += 1
     kept, dropped, mode, i = {}, [], None, 0
     while i < len(queue):
         key, arg = queue[i].lower(), queue[i + 1] if i + 1 < len(queue) else None
