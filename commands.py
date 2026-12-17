@@ -190,7 +190,7 @@ def read_script(text):
 # A script is a message that starts with `gk:` or has `|` between statements that start with an operator.
 # Only these words start a statement; the bot sends the kept statements to `gk -e` (gk checks them again).
 SCRIPT_OPERATORS = ("grid", "slice", "pick", "euclid", "pat", "poly", "mute", "backwards", "mirror", "mix",
-                    "speed", "ss", "snap", "stretch", "band", "seed")
+                    "speed", "ss", "snap", "stretch", "band", "gain", "seed")
 SCRIPT_MAX_STATEMENTS = 12
 SCRIPT_MAX_CHARS = 300
 SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%\-"|;\\]+')

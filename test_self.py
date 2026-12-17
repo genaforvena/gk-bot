@@ -145,10 +145,12 @@ class ScriptTests(unittest.TestCase):
         # so `band` (a v1 operator) was silently dropped from gk: scripts (found 2026-12-12), and
         # `ss` (gk's legacy alias for `speed`, in OPERATORS) was dropped too (found 2026-12-13).
         operators = ["grid", "slice", "pick", "euclid", "pat", "poly", "mute", "backwards", "mirror",
-                     "mix", "speed", "ss", "snap", "stretch", "band", "seed"]
+                     "mix", "speed", "ss", "snap", "stretch", "band", "gain", "seed"]
         self.assertEqual(commands.script_words("gk: band 200 3000 | grid 1"),
                          (["band 200 3000", "grid 1"], []))
         self.assertEqual(commands.script_words("gk: ss 0.8 | grid 1"), (["ss 0.8", "grid 1"], []))
+        self.assertEqual(commands.script_words('gk: grid 1 | pat tresillo | gain 0.5 | mix "pat bembe | gain 0.8"'),
+                         (["grid 1", "pat tresillo", "gain 0.5", 'mix "pat bembe | gain 0.8"'], []))
         for op in operators:
             self.assertIn(op, commands.SCRIPT_OPERATORS, op)
 
