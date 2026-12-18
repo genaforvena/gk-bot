@@ -549,6 +549,9 @@ class Bot:
             words, dropped, mode = script[0], script[1], "script"
         else:
             words, dropped, mode = commands.read_script(words_of(text).replace("/amc", " "))
+            bad_script = commands.script_dropped(words_of(text))
+            if not words and bad_script:
+                dropped = bad_script
         if not words and dropped and (kind or link or self.remembered(chat)):
             self.say(chat, strings.t(lang, "not_understood") + strings.t(lang, "skipped", words=" ".join(dropped)[:200]))
             return

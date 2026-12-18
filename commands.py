@@ -245,6 +245,21 @@ def _unquoted_semicolon(statement):
     return False
 
 
+def _script_parts(body):
+    """Split a script body (the gk: prefix already removed) into (kept, dropped) statements."""
+    kept, dropped = [], []
+    for raw in _split_statements(body[:SCRIPT_MAX_CHARS]):
+        statement = " ".join(raw.split())
+        if not statement:
+            continue
+        if (_head(statement) in SCRIPT_OPERATORS and SCRIPT_TEXT.fullmatch(statement)
+                and not _unquoted_semicolon(statement) and len(kept) < SCRIPT_MAX_STATEMENTS):
+            kept.append(statement)
+        else:
+            dropped.append(statement[:40])
+    return kept, dropped
+
+
 def script_words(text):
     """(statements, dropped) for a message that is a script, or None when it is not one (or no statement is kept).
 
@@ -261,17 +276,20 @@ def script_words(text):
         if not (words[:1] == ["slice"] or (words[:1] == ["grid"] and len(words) > 1
                                           and (words[1].isdigit() or words[1] == "fill"))):
             return None
-    kept, dropped = [], []
-    for raw in _split_statements(body[:SCRIPT_MAX_CHARS]):
-        statement = " ".join(raw.split())
-        if not statement:
-            continue
-        if (_head(statement) in SCRIPT_OPERATORS and SCRIPT_TEXT.fullmatch(statement)
-                and not _unquoted_semicolon(statement) and len(kept) < SCRIPT_MAX_STATEMENTS):
-            kept.append(statement)
-        else:
-            dropped.append(statement[:40])
+    kept, dropped = _script_parts(body)
     return (kept, dropped) if kept else None
+
+
+def script_dropped(text):
+    """Dropped statements when a message explicitly starts with `gk:` and every statement was dropped.
+
+    Lets the reply name the whole dropped statements instead of the legacy token reader's fragments.
+    """
+    body = text.strip()
+    if not body.lower().startswith("gk:"):
+        return []
+    kept, dropped = _script_parts(body[3:])
+    return [] if kept else dropped
 
 
 # Rounds: `;;` separates passes in one message. Each round is a normal script

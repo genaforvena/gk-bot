@@ -207,6 +207,26 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.script_words('gk: mix "a;b" | grid 1'),
                          (['mix "a;b"', "grid 1"], []))
 
+    def test_explicit_script_with_nothing_kept_reports_whole_dropped_statement(self):
+        self.assertEqual(commands.script_words('gk: acc "0, -6"'), None)
+        self.assertEqual(commands.script_dropped('gk: acc "0, -6"'), ['acc "0, -6"'])
+        self.assertEqual(commands.script_dropped('gk: grid 1 | acc "0, -6"'), [])
+        self.assertEqual(commands.script_dropped('acc "0, -6"'), [])
+        bot_obj = bot.Bot.__new__(bot.Bot)
+        bot_obj.lock = bot.threading.Lock()
+        bot_obj.last = {}
+        bot_obj.epoch = {}
+        bot_obj.profiles = {}
+        bot_obj.current_files = CurrentFileStore(Path(tempfile.gettempdir()) / "gk-test-current")
+        bot_obj.output_cache = OutputCache(ttl=60, limit=1000)
+        bot_obj.count = Mock()
+        bot_obj.say = Mock()
+        bot_obj.enqueue = Mock()
+        bot_obj.on_message({"chat": {"type": "private", "id": 123}, "text": 'gk: acc "0, -6"',
+                            "from": {"language_code": "en"}})
+        body = bot_obj.say.call_args.args[1]
+        self.assertIn('acc "0, -6"', body)
+
     def test_statement_limit_and_length_limit(self):
         kept, _ = commands.script_words("gk: " + " | ".join(["snap"] * 40))
         self.assertEqual(len(kept), commands.SCRIPT_MAX_STATEMENTS)
