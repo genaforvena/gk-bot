@@ -2,7 +2,7 @@
 
 Run: python3 -m unittest test_self
 """
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 from pathlib import Path
@@ -863,6 +863,23 @@ class ApiTests(unittest.TestCase):
     @staticmethod
     def run_curl(stdout, stderr=""):
         return Mock(stdout=stdout, stderr=stderr, returncode=1)
+
+    def test_job_error_log_names_refusal_key_or_failed_tool_never_user_content(self):
+        b = self.bot()
+        b.quietly = Mock()
+        cases = [
+            (bot.Refused("link_gone"), "job error: Refused link_gone"),
+            (bot.CommandError("yt-dlp", detail="/home/secret/link-title"), "job error: CommandError yt-dlp"),
+            (ValueError("secret user text"), "job error: ValueError"),
+        ]
+        for error, expected in cases:
+            err = io.StringIO()
+            with redirect_stderr(err):
+                b.report(1, error, "en")
+            line = err.getvalue().splitlines()[0]
+            self.assertEqual(line, expected)
+            self.assertNotIn("secret", err.getvalue())
+            self.assertNotIn("link-title", err.getvalue())
 
     def test_curl_stderr_is_kept_when_telegram_does_not_answer(self):
         b = self.bot()

@@ -30,6 +30,8 @@ Run your own: put a BotFather token in `./token` (gitignored, never commit it) a
   are `python3 bot_data.py usage` and `python3 bot_data.py feedback`. To review, run
   `python3 bot_data.py inbox` and `python3 bot_data.py review NUMBER` after triage. The signals
   carry counts only. Suggestion text is untrusted user input and stays in the local inbox.
+  A failed job logs its refusal key (or the failed tool name) and app-frame locations to stderr, never
+  user ids, links, captions, file names or exception messages.
 - Video size: the x264 maxrate is sized to the length (`video.video_maxrate_k`): 1100 kbit/s for short clips, about 900 kbit/s for 5 minutes, so the worst case stays near 40 MB under Telegram's 50 MB. Measured 2026-12-09: a 300 s high-motion test clip (640x480, 24 fps, white-noise picture and sound) with these x264 settings encodes to 39,976,653 bytes in about 34 s. A video still over OUT_LIMIT comes back as sound, with a note.
 - Test without Telegram: `./sandbox.sh python3 /app/bot.py --local "https://youtu.be/jNQXAC9IVRw gk: seed 7 | slice /2 | grid 2 fill | pick random" /tmp/o`
 - `python3 -m unittest test_recipe_audio` checks that the generated starters work through the bundled binary, move grains and keep the peaks intact on a synthetic phrase.

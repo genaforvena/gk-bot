@@ -846,11 +846,19 @@ class Bot:
 
     def report(self, chat, error, lang="en"):
         import traceback
-        # Only the refusal key or exception type: no user ids, links, captions or file names in logs.
-        reason = error.key if isinstance(error, Refused) else type(error).__name__
-        print(f"job error: {type(error).__name__} {reason}", file=sys.stderr, flush=True)
+        # Only the refusal key, or the failed tool/exception type: no ids, links, captions or file names in logs.
+        if isinstance(error, Refused):
+            reason = f" {error.key}"
+        elif isinstance(error, CommandError):
+            reason = f" {error.tool}"
+        else:
+            reason = ""
+        print(f"job error: {type(error).__name__}{reason}", file=sys.stderr, flush=True)
         if not isinstance(error, Refused):
-            traceback.print_exception(error)
+            # Frames only: an exception message can carry a path, link or file name from the user.
+            frames = traceback.extract_tb(error.__traceback__)[-6:]
+            where = " <- ".join(f"{Path(f.filename).name}:{f.lineno} {f.name}" for f in frames)
+            print(f"job trace: {where}", file=sys.stderr, flush=True)
         if chat:
             text = error.text(lang) if isinstance(error, Refused) else strings.t(lang, "failed")
             self.quietly("sendMessage", {"chat_id": chat, "text": "😕 " + text})
