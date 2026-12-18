@@ -113,6 +113,19 @@ def wants_audio_only(text):
     return "audio" in words_of(text).lower().split()
 
 
+def local_request(text):
+    """Parse bot.py --local TEXT: its link (or first word as a file), script words, dropped words, mode, audio_only."""
+    first, _, rest = text.partition(" ")
+    link = None if Path(first).is_file() else find_link(text)
+    said = words_of(rest if not link else text)
+    script = commands.script_words(said)
+    if script:
+        words, dropped, mode = script[0], script[1], "script"
+    else:
+        words, dropped, mode = commands.read_script(said)
+    return first, link, words, dropped, mode, wants_audio_only(said)
+
+
 LINK_ERRORS = (  # yt-dlp's own wording -> strings key; first match wins, never echoed to the user
     (("private video", "sign in to confirm your age", "confirm you're not a bot", "members-only"), "link_private"),
     (("live event", "is live", "premieres in"), "link_live"),
@@ -136,7 +149,10 @@ def fetch_link(link, work, audio_only):
     fmt = "bestaudio/best" if sound else "bv*[height<=480]+ba/b[height<=480]/best"
     cmd = ["yt-dlp", "--ignore-config", "--no-cache-dir", "--no-playlist", "--playlist-items", "1",
            "--use-extractors", "youtube.*,soundcloud.*", "--match-filters",
-           f"duration<={ACCEPT_SECONDS} & !is_live", "--max-filesize", "300M", "-f", fmt, "-o", work / "src.%(ext)s"]
+           f"duration<={ACCEPT_SECONDS} & !is_live", "--max-filesize", "300M"]
+    if shutil.which("node"):
+        cmd += ["--js-runtimes", "node"]
+    cmd += ["-f", fmt, "-o", work / "src.%(ext)s"]
     try:
         run(cmd + ["--", link])
     except CommandError as e:
@@ -924,15 +940,7 @@ if __name__ == "__main__":
         text, outdir = sys.argv[2], Path(sys.argv[3])
         outdir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="gkbot-") as tmp:
-            first, _, rest = text.partition(" ")
-            link = None if Path(first).is_file() else find_link(text)
-            said = words_of(rest if not link else text)
-            script = commands.script_words(rest if not link else text)
-            if script:
-                words, dropped, mode = script[0], script[1], "script"
-            else:
-                words, dropped, mode = commands.read_script(said)
-            audio_only = wants_audio_only(said)
+            first, link, words, dropped, mode, audio_only = local_request(text)
             if not words:
                 print("nothing to run | dropped", dropped)
                 raise SystemExit(0)

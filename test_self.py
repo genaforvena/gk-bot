@@ -719,6 +719,16 @@ class LinkErrorTests(unittest.TestCase):
     def test_the_link_itself_is_never_classified_in(self):
         self.assertEqual(bot.link_error_key(""), "link_failed")
 
+    def test_local_request_keeps_the_whole_script_after_a_link(self):
+        first, link, words, dropped, mode, audio_only = bot.local_request(
+            "https://youtu.be/jNQXAC9IVRw gk: seed 7 | slice /2 | grid 2 fill | pick random")
+        self.assertEqual(first, "https://youtu.be/jNQXAC9IVRw")
+        self.assertEqual(link, "https://youtu.be/jNQXAC9IVRw")
+        self.assertEqual(words, ["seed 7", "slice /2", "grid 2 fill", "pick random"])
+        self.assertEqual(dropped, [])
+        self.assertEqual(mode, "script")
+        self.assertFalse(audio_only)
+
     def test_fetch_link_refuses_with_the_cause_and_hides_the_output(self):
         link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
         detail = "ERROR: [youtube] dQw4w9WgXcQ: Private video. Sign in if you've been granted access"

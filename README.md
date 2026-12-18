@@ -21,6 +21,13 @@ Run your own: put a BotFather token in `./token` (gitignored, never commit it) a
   the picture frame by frame from `gk --dump-grains`. `art.py` draws avatar.jpg and card.jpg.
 - Isolation: `sandbox.sh` (bwrap). systemd's ProtectHome/PrivateTmp do nothing in user units here; do not
   replace the sandbox with them, and check `./sandbox.sh ls /home` fails after any change.
+- YouTube downloads: yt-dlp needs a JavaScript runtime to solve YouTube's challenge; without one many
+  videos answer 403. `sandbox.sh` binds the newest Node.js 22+ it finds (`node` on PATH, `~/.local/bin/node`
+  or `~/.nvm/versions/node/*/bin/node`) read-only as `/opt/bin/node`, and `fetch_link` passes
+  `--js-runtimes node` when `node` is present. Older Node (20.x) is rejected by yt-dlp as unsupported.
+  yt-dlp itself was updated from 2026.08.19 to 2026.12.12 on 2026-12-18: on a Russian-titled video
+  (`odfnQBSbaAc`) the old build answered 403 on 1 of 3 attempts even with Node 22 while the new build
+  succeeded 3 of 3. The sample also explained the user report of non-English YouTube links failing.
 - Languages: every sentence is in `strings.py`, English and Russian (one table, `t(lang, key)`). The language is the sender's Telegram `language_code` (Russian when it starts with `ru`, English otherwise), read per message and never stored. Add a sentence by adding both texts; `python3 -m unittest test_self` checks that every key the bot uses exists in both.
 - Product input: /suggest followed by an idea puts its text in the private GK inbox (800 characters,
   200 pending at a time, repeated identical text counted once during retention). The bot keeps daily
