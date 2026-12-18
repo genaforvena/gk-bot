@@ -4,6 +4,7 @@ import argparse
 from contextlib import closing
 from datetime import date, timedelta
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -129,7 +130,7 @@ class BotData:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--state-dir", type=Path, default=DEFAULT_DIR)
+    parser.add_argument("--state-dir", type=Path, default=Path(os.environ.get("GK_BOT_STATE", DEFAULT_DIR)))
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("usage", "feedback", "inbox"):
         commands.add_parser(name)

@@ -843,6 +843,12 @@ class BotDataTests(unittest.TestCase):
             self.assertEqual(main(), 3)
         self.assertFalse(self.data.path.exists())
 
+    def test_state_dir_from_environment_like_the_bot(self):
+        with patch.dict("os.environ", {"GK_BOT_STATE": str(self.directory)}):
+            with patch("sys.argv", ["bot_data", "usage"]), redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(main(), 0)
+        self.assertIn("GK bot usage", out.getvalue())
+
 
 
 class ApiTests(unittest.TestCase):
