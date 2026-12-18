@@ -846,7 +846,9 @@ class Bot:
 
     def report(self, chat, error, lang="en"):
         import traceback
-        print(f"job error: {type(error).__name__}", file=sys.stderr, flush=True)  # no user content in logs
+        # Only the refusal key or exception type: no user ids, links, captions or file names in logs.
+        reason = error.key if isinstance(error, Refused) else type(error).__name__
+        print(f"job error: {type(error).__name__} {reason}", file=sys.stderr, flush=True)
         if not isinstance(error, Refused):
             traceback.print_exception(error)
         if chat:
