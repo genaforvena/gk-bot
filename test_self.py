@@ -1001,6 +1001,11 @@ class ApiTests(unittest.TestCase):
         self.assertIn("Не смог сделать микс:", error.text("ru"))
         self.assertEqual(len(bot.gk_refusal("a\nb" + "x" * 500).names["reason"]), 300)
         self.assertEqual(bot.gk_refusal("  ").key, "no_mix")
+        detail = ("the script placed no grains: add a placement; nothing written "
+                  "(the grain log /var/tmp/tmp.abc/grains.txt was not written)\n")
+        self.assertEqual(bot.gk_refusal(detail).names["reason"],
+                         "the script placed no grains: add a placement; nothing written")
+        self.assertEqual(bot.gk_refusal("(the grain log /tmp/x was not written)").key, "no_mix")
 
 if __name__ == "__main__":
     unittest.main()

@@ -170,7 +170,9 @@ def gk_notes(stderr):
 
 def gk_refusal(detail):
     """A mix failure that keeps gk's own last diagnostic line (e.g. why a placement was refused)."""
-    reason = detail.strip().replace("\r", " ").replace("\n", " ")[:300]
+    # gk appends the --dump-grains path it could not write; that path is the bot's temp file, not the user's.
+    reason = re.sub(r"\s*\(the grain log .*? was not written\)", "", detail)
+    reason = reason.strip().replace("\r", " ").replace("\n", " ")[:300]
     return Refused("no_mix_reason", reason=reason) if reason else Refused("no_mix")
 
 def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None):
