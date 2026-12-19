@@ -446,10 +446,29 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.say.assert_not_called()
 
     def test_source_with_plain_caption_queues_analysis(self):
-        msg = {**self.source, "caption": "great track"}
+        for caption in ("great track", "Pick me up", "Mix tape", "Slice of life", "Speed it up",
+                        "Grid of 9", "my slow song"):
+            with self.subTest(caption=caption):
+                self.bot.enqueue.reset_mock()
+                msg = {**self.source, "caption": caption}
+                self.bot.on_message(msg)
+                self.bot.enqueue.assert_called_once_with(123, msg, [], "suggest", True, [], "en", None)
+                self.bot.say.assert_not_called()
+
+    def test_link_with_prose_caption_queues_analysis(self):
+        msg = {"chat": self.chat, "message_id": 44, "text": "https://youtu.be/example Pick me up"}
         self.bot.on_message(msg)
         self.bot.enqueue.assert_called_once_with(123, msg, [], "suggest", True, [], "en", None)
         self.bot.say.assert_not_called()
+
+    def test_source_with_command_shorthand_still_runs(self):
+        self.bot.on_message({**self.source, "caption": "bembe slow"})
+        self.assertEqual(self.bot.enqueue.call_args.args[2], ["grid 1", "pat bembe", "stretch 0.8"])
+        self.assertEqual(self.bot.enqueue.call_args.args[3], "script")
+        self.bot.enqueue.reset_mock()
+        self.bot.on_message({**self.source, "caption": "slice /3 | grid 2"})
+        self.assertEqual(self.bot.enqueue.call_args.args[2], ["slice /3", "grid 2"])
+        self.assertEqual(self.bot.enqueue.call_args.args[3], "script")
 
     def test_source_with_failed_script_caption_reports_dropped(self):
         for caption in ('gk: acc "0, -6"', "l 999999"):

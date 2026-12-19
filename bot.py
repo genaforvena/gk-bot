@@ -616,6 +616,10 @@ class Bot:
             bad_script = commands.script_dropped(words_of(text))
             if not words and bad_script:
                 dropped = bad_script
+        said = words_of(text)
+        if (kind or link) and not commands.explicit_script(said) and not commands.looks_like_command(said):
+            # A prose caption ("Grid of 9", "slow groove") is not a command: queue the upload for analysis.
+            words, dropped, mode, multi, detect = [], [], "suggest", None, None
         if not words and dropped and (kind or link or self.remembered(chat)):
             if not (kind or link) or commands.looks_like_command(text):
                 self.say(chat, strings.t(lang, "not_understood")

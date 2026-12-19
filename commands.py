@@ -292,24 +292,54 @@ def script_words(text):
         if not (words[:1] == ["slice"] or (words[:1] == ["grid"] and len(words) > 1
                                           and (words[1].isdigit() or words[1] == "fill"))):
             return None
+        if not _command_words(body):
+            return None
     kept, dropped = _script_parts(body)
     return (kept, dropped) if kept else None
 
 
 COMMAND_WORDS = (set(PLAIN_WORDS) | set(PATTERNS) | set(NUMBERS) | set(FLAGS) | set(MODES) | set(SCRIPT_OPERATORS)
-                 | {"l", "pat", "c", "acc", "pr", "m", "amc", "/amc", "audio", "and", "with", "please", "detect"})
+                 | {"l", "pat", "c", "acc", "pr", "m", "amc", "/amc", "audio", "and", "with", "please", "detect", "fill"})
+
+
+def _command_token(token):
+    """A word that could appear in a typed command, not prose: a known word, a number, or an argument shape."""
+    word = token.strip("\"'").lower()
+    if not word or word in COMMAND_WORDS:
+        return True
+    if re.fullmatch(r"[-+]?\d[\d.,:;@\-]*", word) or re.fullmatch(r"[/*]\d+", word):
+        return True
+    return bool(re.search(r"[xX1#o]", word) and re.fullmatch(r"[xX1#o.\-_|,;]+", word))
+
+
+def _command_words(body):
+    return all(_command_token(token) for token in body.split())
+
+
+def explicit_script(text):
+    """True when the text is marked as a script: `gk:` prefix, or a `|`/newline between operator statements."""
+    body = text.strip()
+    if body.lower().startswith("gk:"):
+        return True
+    if not any(sep in body for sep in "|\r\n"):
+        return False
+    return any(_head(raw) in SCRIPT_OPERATORS for raw in _split_statements(body))
 
 
 def looks_like_command(text):
     """True when text is trying to be a script or command even though read()/script_words() kept nothing.
 
-    A plain caption on a new upload ("great track") is not a script: the bot queues the source for analysis.
+    A plain caption on a new upload ("great track", "Pick me up") is not a script: the bot queues the source
+    for analysis. Prose containing a word outside the command vocabulary is a caption even if it starts with
+    an operator word ("Slice of life").
     """
     body = text.strip()
     if not body:
         return False
-    if body.lower().startswith("gk:") or _head(body) in SCRIPT_OPERATORS:
+    if body.lower().startswith("gk:"):
         return True
+    if not _command_words(body):
+        return False
     if any(_head(raw) in SCRIPT_OPERATORS for raw in _split_statements(body)):
         return True
     return body.split()[0].lower() in COMMAND_WORDS
