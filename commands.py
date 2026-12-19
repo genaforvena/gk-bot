@@ -4,9 +4,11 @@ Only the words listed here ever reach gk (so no file arguments such as src2), an
 """
 import re
 
-PATTERNS = ("tresillo", "cinquillo", "bembe", "bell6", "clave32", "clave23", "rumba32", "gahu", "shiko", "soukous",
-            "bossa", "samba", "fume", "teental", "jhaptaal", "aksak7", "aksak9", "aksak11", "maqsum", "baladi",
-            "saidi", "ayoub", "malfuf")
+PATTERNS = ("tresillo", "cinquillo", "bembe", "bell6", "clave32", "clave23", "rumba32", "shiko", "soukous",
+            "bossa", "aksak9", "maqsum", "adi", "aksak5", "aksak7", "buleria", "colotomic", "dadra", "freylekhs",
+            "gnawa", "habanera", "huayno", "jajinmori", "jhaptal", "jig", "keherwa", "khandachapu", "misrachapu",
+            "polka2", "polska", "reel", "rupak", "sesquialtera", "sheshohasht", "surdo", "tarantella", "teental",
+            "waltz3")
 NUMBERS = {  # key: (lowest, highest, whole number)
     "s": (0.25, 4, False), "ss": (0.25, 4, False), "env": (0, 50, False), "rv": (0, 1, False), "w": (1, 64, True),
     "sw": (0, 90, False), "cyc": (0.5, 16, False), "rot": (-64, 64, True), "ek": (1, 32, True),
