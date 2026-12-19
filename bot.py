@@ -41,11 +41,11 @@ SCRIPT_EDITS = {"backwards": "backwards 0.25", "stretch": "stretch 0.8"}
 
 
 class CommandError(Exception):
-    """A failed external command: its program name and last diagnostic line, never the whole output."""
+    """A failed external command: its program name, last diagnostic line and stripped stderr lines."""
 
-    def __init__(self, tool, detail=""):
+    def __init__(self, tool, detail="", lines=()):
         super().__init__(tool)
-        self.tool, self.detail = tool, detail
+        self.tool, self.detail, self.lines = tool, detail, tuple(lines)
 
 
 class Refused(Exception):
@@ -67,7 +67,7 @@ def run_process(cmd, timeout=600):
     p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
     if p.returncode:
         lines = [line.strip() for line in p.stderr.splitlines() if line.strip()]
-        raise CommandError(Path(str(cmd[0])).name, lines[-1] if lines else "")
+        raise CommandError(Path(str(cmd[0])).name, lines[-1] if lines else "", lines)
     return p
 
 
@@ -173,11 +173,25 @@ def gk_notes(stderr):
     return [("gk_note", {"note": line.strip()[5:].strip()[:200]}) for line in stderr.splitlines() if line.strip().startswith("note:")]
 
 
-def gk_refusal(detail):
-    """A mix failure that keeps gk's own last diagnostic line (e.g. why a placement was refused)."""
+def gk_refusal(detail, stderr_lines=()):
+    """A mix failure that keeps gk's own last diagnostic line (e.g. why a placement was refused).
+
+    A failed run also carries gk's dropped-statement notes: they say which statement was
+    dropped and why, so name them before the last line instead of hiding them (#2812).
+    """
     # gk appends the --dump-grains path it could not write; that path is the bot's temp file, not the user's.
     reason = re.sub(r"\s*\(the grain log .*? was not written\)", "", detail)
-    reason = reason.strip().replace("\r", " ").replace("\n", " ")[:300]
+    reason = reason.strip().replace("\r", " ").replace("\n", " ")
+    notes = []
+    for line in stderr_lines:
+        line = line.strip()
+        if line.startswith("note:"):
+            note = line[5:].strip()[:200]
+            if note and note not in notes:
+                notes.append(note)
+    if notes:
+        reason = "; ".join([*notes, reason] if reason else notes)
+    reason = reason[:500]
     return Refused("no_mix_reason", reason=reason) if reason else Refused("no_mix")
 
 def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None):
@@ -207,13 +221,13 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
     try:
         gk_run = run_process([HERE / "gk", "-e", " | ".join(words), wav, mix, "--dump-grains", grains], timeout=420)
     except CommandError as e:
-        raise gk_refusal(e.detail) from None
+        raise gk_refusal(e.detail, e.lines) from None
     except (Refused, subprocess.TimeoutExpired):
         raise Refused("no_mix") from None
     notes.extend(gk_notes(gk_run.stderr))
     if not mix.exists():
         lines = [line.strip() for line in gk_run.stderr.splitlines() if line.strip()]
-        raise gk_refusal(lines[-1] if lines else "")
+        raise gk_refusal(lines[-1] if lines else "", lines)
     if picture:
         status("cutting_video")
         try:

@@ -1050,13 +1050,40 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(error.key, "no_mix_reason")
         self.assertEqual(error.text("en"), "I could not make a mix: mute removed every grain: nothing to write")
         self.assertIn("Не смог сделать микс:", error.text("ru"))
-        self.assertEqual(len(bot.gk_refusal("a\nb" + "x" * 500).names["reason"]), 300)
+        self.assertEqual(len(bot.gk_refusal("a\nb" + "x" * 500).names["reason"]), 500)
         self.assertEqual(bot.gk_refusal("  ").key, "no_mix")
         detail = ("the script placed no grains: add a placement; nothing written "
                   "(the grain log /var/tmp/tmp.abc/grains.txt was not written)\n")
         self.assertEqual(bot.gk_refusal(detail).names["reason"],
                          "the script placed no grains: add a placement; nothing written")
         self.assertEqual(bot.gk_refusal("(the grain log /tmp/x was not written)").key, "no_mix")
+
+    def test_gk_refusal_names_dropped_statements_before_the_reason(self):
+        # #2812: a failed script kept only gk's last line, hiding why the statement was dropped.
+        lines = [
+            "note: 'slice /2 grid 2' (statement 1): slice is one statement: separate statements with '|' or a newline (e.g. 'slice /2 | grid 2'); the slice is unchanged (dropped)",
+            "note: 'slice /2 grid 2' (statement 1): slice is one statement: separate statements with '|' or a newline (e.g. 'slice /2 | grid 2'); the slice is unchanged (dropped)",
+            "the script placed no grains: add a placement (grid, euclid, pat, poly, ...); nothing written",
+        ]
+        error = bot.gk_refusal(lines[-1], lines)
+        self.assertTrue(error.names["reason"].startswith("'slice /2 grid 2' (statement 1): "))
+        self.assertIn("separate statements with '|'", error.names["reason"])
+        self.assertTrue(error.names["reason"].endswith("the script placed no grains: add a placement (grid, euclid, pat, poly, ...); nothing written"))
+        self.assertEqual(error.names["reason"].count("'slice /2 grid 2'"), 1)
+        self.assertNotIn("note:", error.names["reason"])
+
+    def test_failed_process_keeps_its_note_lines(self):
+        p = Mock(returncode=2, stdout="",
+                 stderr="note: 'slice /2 grid 2' (statement 1): dropped\nthe script placed no grains: add a placement\n")
+        with patch("bot.subprocess.run", return_value=p):
+            with self.assertRaises(bot.CommandError) as caught:
+                bot.run_process(["gk", "-e", "slice /2 grid 2", "in.wav", "out.wav"])
+        self.assertEqual(caught.exception.tool, "gk")
+        self.assertEqual(caught.exception.detail, "the script placed no grains: add a placement")
+        self.assertEqual(caught.exception.lines, (
+            "note: 'slice /2 grid 2' (statement 1): dropped",
+            "the script placed no grains: add a placement",
+        ))
 
 if __name__ == "__main__":
     unittest.main()
