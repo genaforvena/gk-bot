@@ -202,7 +202,7 @@ SCRIPT_OPERATORS = ("grid", "slice", "pick", "euclid", "pat", "poly", "mute", "b
                     "speed", "ss", "snap", "stretch", "band", "gain", "seed")
 SCRIPT_MAX_STATEMENTS = 12
 SCRIPT_MAX_CHARS = 300
-SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%\-"|;\\]+')
+SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%_\-"|;\\]+')
 
 def _split_statements(body):
     """Statements split on `|` outside double quotes, as gk-lang does (docs/language.md Syntax):

@@ -144,6 +144,16 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(list(commands.fill_grids(["grid 1 fill", "pat x.x."])),
                          ["grid 1 fill", "pat x.x."])
 
+    def test_underscore_pattern_keeps_the_script_and_later_statements(self):
+        # docs/language.md Syntax: rests are `. - _ 0`; `_` must pass the statement allowlist,
+        # not fall through to the legacy reader (which rewrote `grid 2 | pat x__x` to `grid 1 | pat x__x`).
+        self.assertEqual(commands.script_words("gk: pat x__x"),
+                         (["pat x__x"], []))
+        self.assertEqual(commands.script_words("gk: grid 2 | pat x__x | snap"),
+                         (["grid 2", "pat x__x", "snap"], []))
+        self.assertEqual(commands.script_words("gk: pat x-_-0 | backwards"),
+                         (["pat x-_-0", "backwards"], []))
+
     def test_bad_statements_are_dropped_and_the_rest_kept(self):
         kept, dropped = commands.script_words("gk: nosuch 3 | grid 1 | evil /etc/passwd")
         self.assertEqual(kept, ["grid 1"])
