@@ -167,6 +167,12 @@ def gk_notes(stderr):
     """gk's dropped-statement notes (`note: ...` lines on stderr, own script words only), capped for a caption."""
     return [("gk_note", {"note": line.strip()[5:].strip()[:200]}) for line in stderr.splitlines() if line.strip().startswith("note:")]
 
+
+def gk_refusal(detail):
+    """A mix failure that keeps gk's own last diagnostic line (e.g. why a placement was refused)."""
+    reason = detail.strip().replace("\r", " ").replace("\n", " ")[:300]
+    return Refused("no_mix_reason", reason=reason) if reason else Refused("no_mix")
+
 def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None):
     """Return (result path, kind, words used, notes)."""
     duration, has_video, channels = probe(src)
@@ -193,11 +199,14 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
     mix = outdir / "script.wav"
     try:
         gk_run = run_process([HERE / "gk", "-e", " | ".join(words), wav, mix, "--dump-grains", grains], timeout=420)
-    except (Refused, CommandError, subprocess.TimeoutExpired):
-        raise Refused("no_mix")
+    except CommandError as e:
+        raise gk_refusal(e.detail) from None
+    except (Refused, subprocess.TimeoutExpired):
+        raise Refused("no_mix") from None
     notes.extend(gk_notes(gk_run.stderr))
     if not mix.exists():
-        raise Refused("no_mix")
+        lines = [line.strip() for line in gk_run.stderr.splitlines() if line.strip()]
+        raise gk_refusal(lines[-1] if lines else "")
     if picture:
         status("cutting_video")
         try:

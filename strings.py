@@ -193,6 +193,8 @@ TEXT = {
                  "Это длиннее 25 минут. Пришлите что-нибудь короче."),
     "no_mix": ("I could not make a mix from this one. Try another file.",
                "Не смог сделать микс из этого. Попробуйте другой файл."),
+    "no_mix_reason": ("I could not make a mix: {reason}",
+                      "Не смог сделать микс: {reason}"),
     "used_first": ("used the first {minutes} minutes", "взял первые {minutes} мин."),
     "simplified": ("some of the command did not work here, so I simplified it",
                    "часть команды здесь не сработала, поэтому я упростил её"),

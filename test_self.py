@@ -928,6 +928,7 @@ class ApiTests(unittest.TestCase):
         b.quietly = Mock()
         cases = [
             (bot.Refused("link_gone"), "job error: Refused link_gone"),
+            (bot.gk_refusal("secret script rejected"), "job error: Refused no_mix_reason"),
             (bot.CommandError("yt-dlp", detail="/home/secret/link-title"), "job error: CommandError yt-dlp"),
             (ValueError("secret user text"), "job error: ValueError"),
         ]
@@ -973,6 +974,15 @@ class ApiTests(unittest.TestCase):
                          ["gk: 'layer' (dropped); use 'mix \"...\"'", "gk: 'slice 250%' (dropped)"])
         self.assertEqual(bot.gk_notes(""), [])
         self.assertEqual(len(bot.gk_notes("note: " + "x" * 300)[0][1]["note"]), 200)
+
+    def test_gk_refusal_keeps_the_reason_on_one_line(self):
+        # a failed script must tell the user why gk refused it, not just "try another file"
+        error = bot.gk_refusal("mute removed every grain: nothing to write\n")
+        self.assertEqual(error.key, "no_mix_reason")
+        self.assertEqual(error.text("en"), "I could not make a mix: mute removed every grain: nothing to write")
+        self.assertIn("Не смог сделать микс:", error.text("ru"))
+        self.assertEqual(len(bot.gk_refusal("a\nb" + "x" * 500).names["reason"]), 300)
+        self.assertEqual(bot.gk_refusal("  ").key, "no_mix")
 
 if __name__ == "__main__":
     unittest.main()
