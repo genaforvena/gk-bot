@@ -318,17 +318,27 @@ ROUND_SEP = ";;"
 
 
 def _split_rounds(body):
-    """Rounds split on `;;` outside double quotes; quoted `;;` stays in its round."""
-    parts, cur, in_quotes = [], [], False
+    """Rounds split on `;;` outside double quotes and `#` comments; quoted `;;` stays in its round."""
+    parts, cur, in_quotes, in_comment = [], [], False, False
     i = 0
     while i < len(body):
         ch = body[i]
+        if in_comment:
+            cur.append(ch)
+            if ch in "\r\n":
+                in_comment = False
+            i += 1
+            continue
         if in_quotes and ch == "\\" and i + 1 < len(body) and body[i + 1] in ('"', "\\"):
             cur.append(ch)
             cur.append(body[i + 1])
             i += 2
         elif ch == '"':
             in_quotes = not in_quotes
+            cur.append(ch)
+            i += 1
+        elif ch == "#" and not in_quotes:
+            in_comment = True
             cur.append(ch)
             i += 1
         elif not in_quotes and body[i:i + 2] == ROUND_SEP:

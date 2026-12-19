@@ -221,6 +221,11 @@ class ScriptTests(unittest.TestCase):
         # a quoted `;;` alone is not a round separator at all, so single-round script path applies
         self.assertIsNone(commands.rounds('gk: mix "a;;b"'))
         self.assertEqual(commands.script_words('gk: mix "a;;b"'), (['mix "a;;b"'], []))
+        # `;;` inside a `#` comment to end of line is not a round separator; after the newline it is
+        self.assertIsNone(commands.rounds('gk: grid 1 # note ;; grid 2'))
+        self.assertEqual(commands.script_words('gk: grid 1 # note ;; grid 2'), (['grid 1'], []))
+        self.assertEqual(commands.rounds('gk: grid 1 # note\n;; grid 2'),
+                         [("script", ["grid 1"]), ("script", ["grid 2"])])
         self.assertEqual(commands.rounds('m poly pr 5;4 ;; mix "a;;b" | grid 1'),
                          [("script", ["grid 1", "poly 5 against 4"]), ("script", ['mix "a;;b"', "grid 1"])])
 
