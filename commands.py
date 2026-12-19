@@ -352,6 +352,29 @@ def _split_rounds(body):
     return parts
 
 
+def detect_round(part):
+    """(name, page) when the text is a detect marker `detect [name] [page]`, else None."""
+    low = part.strip().lower()
+    if low != "detect" and not low.startswith("detect "):
+        return None
+    bits = low.split()
+    name = bits[1] if len(bits) > 1 else ""
+    page = 0
+    if len(bits) > 2 and bits[2].isdigit():
+        page = int(bits[2])
+    return (name, page)
+
+
+def single_detect(text):
+    """(name, page) when a whole message is one detect pass (`detect ...` or `gk: detect ...`), else None."""
+    body = text.strip()
+    if body.lower().startswith("gk:"):
+        body = body[3:].strip()
+    if len(body) > ROUNDS_MAX_CHARS or any(ch in body for ch in "|\r\n;"):
+        return None
+    return detect_round(body)
+
+
 def rounds(text):
     """Split a multi-round message into round texts, or None when it is single-round.
 
@@ -373,14 +396,9 @@ def rounds(text):
         return None
     out = []
     for part in parts:
-        low = part.lower()
-        if low == "detect" or low.startswith("detect "):
-            bits = low.split()
-            name = bits[1] if len(bits) > 1 else ""
-            page = 0
-            if len(bits) > 2 and bits[2].isdigit():
-                page = int(bits[2])
-            out.append(("detect", (name, page)))
+        found_detect = detect_round(part)
+        if found_detect is not None:
+            out.append(("detect", found_detect))
             continue
         if _head(part) in SCRIPT_OPERATORS:
             kept, dropped = _script_parts(part)

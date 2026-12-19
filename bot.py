@@ -118,11 +118,16 @@ def local_request(text):
     first, _, rest = text.partition(" ")
     link = None if Path(first).is_file() else find_link(text)
     said = words_of(rest if not link else text)
-    script = commands.script_words(said)
-    if script:
-        words, dropped, mode = script[0], script[1], "script"
+    detect = commands.single_detect(said)
+    if detect is not None:
+        words = [f"detect:{detect[0]}:{detect[1]}"] if detect[0] else []
+        dropped, mode = [], "detect"
     else:
-        words, dropped, mode = commands.read_script(said)
+        script = commands.script_words(said)
+        if script:
+            words, dropped, mode = script[0], script[1], "script"
+        else:
+            words, dropped, mode = commands.read_script(said)
     return first, link, words, dropped, mode, wants_audio_only(said)
 
 
@@ -306,6 +311,20 @@ def script_edit(words):
 def suggestion_script(profile, name, page=0):
     """The script for a named suggestion on that page, or None."""
     return next((script for key, script in suggestions.scripts(profile, page) if key == name), None)
+
+
+def resolve_detect(src, words):
+    """Profile src fresh and turn a detect pass (optional detect:name:page marker) into script statements."""
+    profile = source_profile(src)
+    name, page = "", 0
+    if words and words[0].startswith("detect:"):
+        bits = words[0].split(":")
+        if len(bits) == 3 and bits[2].isdigit():
+            name, page = bits[1], int(bits[2])
+    script = suggestion_script(profile, name, page) if name else None
+    if script is None:
+        script = suggestions.scripts(profile)[0][1]
+    return script.split(" | ")
 
 
 def style_command(style_id):
@@ -571,8 +590,12 @@ class Bot:
                 return
         kind, link = self.source_of(msg)
         multi = commands.rounds(words_of(text))
-        script = None if multi else commands.script_words(words_of(text))
-        if script:
+        detect = None if multi else commands.single_detect(words_of(text))
+        script = None if (multi or detect is not None) else commands.script_words(words_of(text))
+        if detect is not None:
+            words = [f"detect:{detect[0]}:{detect[1]}"] if detect[0] else []
+            dropped, mode = [], "detect"
+        elif script:
             words, dropped, mode = script[0], script[1], "script"
         else:
             words, dropped, mode = commands.read_script(words_of(text).replace("/amc", " "))
@@ -591,6 +614,8 @@ class Bot:
             self.output_cache.drop(chat)
             if multi:
                 self.enqueue_rounds(chat, msg, multi, wants_audio_only(text), lang, first_is_follow=False)
+            elif detect is not None:
+                self.enqueue(chat, msg, words, "detect", wants_audio_only(text), [], lang, "analyse")
             elif words:
                 self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
@@ -603,9 +628,10 @@ class Bot:
                 self.enqueue_rounds(chat, source, multi, wants_audio_only(text), lang, first_is_follow=True)
             else:
                 self.say(chat, strings.t(lang, "nice_command"))
-        elif words or wants_audio_only(text):
+        elif detect is not None or words or wants_audio_only(text):
             if source or self.remembered(chat):
-                self.enqueue_follow(chat, source, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
+                choice = "analyse" if detect is not None else "amc_" + mode
+                self.enqueue_follow(chat, source, words, mode, wants_audio_only(text), dropped, lang, choice)
             else:
                 self.say(chat, strings.t(lang, "nice_command"))
         else:
@@ -826,16 +852,7 @@ class Bot:
                 return "ideas"
             if mode == "detect":  # fresh rhythm detection on this pass's actual input
                 status("analysing_source")
-                profile = source_profile(src)
-                name, page = "", 0
-                if words and words[0].startswith("detect:"):
-                    bits = words[0].split(":")
-                    if len(bits) == 3 and bits[2].isdigit():
-                        name, page = bits[1], int(bits[2])
-                script = suggestion_script(profile, name, page) if name else None
-                if script is None:
-                    script = suggestions.scripts(profile)[0][1]
-                words = script.split(" | ")
+                words = resolve_detect(src, words)
                 mode = "script"
             out, as_kind, used, notes = make_mix(src, words, mode, not audio_only, kind == "voice", work, status)
             if out.stat().st_size > OUT_LIMIT:
@@ -954,10 +971,13 @@ if __name__ == "__main__":
         outdir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="gkbot-") as tmp:
             first, link, words, dropped, mode, audio_only = local_request(text)
-            if not words:
+            if not words and mode != "detect":
                 print("nothing to run | dropped", dropped)
                 raise SystemExit(0)
             src = fetch_link(link, Path(tmp), audio_only) if link else Path(first)
+            if mode == "detect":
+                words = resolve_detect(src, words)
+                mode = "script"
             out, kind, used, notes = make_mix(src, words, mode, not audio_only, False, Path(tmp))
             dest = outdir / out.name
             dest.write_bytes(out.read_bytes())

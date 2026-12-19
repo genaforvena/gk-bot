@@ -218,6 +218,17 @@ class ScriptTests(unittest.TestCase):
         self.assertIsNone(commands.rounds("gk: slice *2 ;; ;; slice /3"))
         self.assertIsNone(commands.rounds(" ;; ".join(["slice *2"] * 13)))
 
+    def test_single_detect_marker(self):
+        self.assertEqual(commands.single_detect("gk: detect"), ("", 0))
+        self.assertEqual(commands.single_detect("detect slower"), ("slower", 0))
+        self.assertEqual(commands.single_detect("GK: detect reverse 1"), ("reverse", 1))
+        self.assertEqual(commands.single_detect("  detect  partial_reverse  0  "), ("partial_reverse", 0))
+        # a multi-round or pipe message is not a lone detect marker
+        self.assertIsNone(commands.single_detect("gk: detect ;; grid 2"))
+        self.assertIsNone(commands.single_detect("detect | grid 2"))
+        self.assertIsNone(commands.single_detect("gk: grid 1"))
+        self.assertIsNone(commands.single_detect("detective"))
+
     def test_single_operator_round_is_a_script_statement(self):
         # A round of a `;;` message may be one operator statement without a `|`; parsing it
         # through the legacy amc reader dropped `euclid 3 8`/`mix`/`mute` or expanded `snap`
@@ -433,6 +444,33 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.on_message(self.source)
         self.bot.enqueue.assert_called_once_with(123, self.source, [], "suggest", True, [], "en", None)
         self.bot.say.assert_not_called()
+
+    def test_lone_detect_runs_a_detect_pass_on_the_latest_mix(self):
+        self.bot.last[123] = (time.time(), self.source)
+        self.bot.on_message({"chat": self.chat, "text": "gk: detect", "from": {"language_code": "en"}})
+        self.bot.enqueue.assert_called_once_with(123, self.source, [], "detect", False, [], "en", "analyse", follow=True)
+        self.bot.enqueue.reset_mock()
+        self.bot.on_message({"chat": self.chat, "text": "detect slower", "from": {"language_code": "en"}})
+        self.bot.enqueue.assert_called_once_with(123, self.source, ["detect:slower:0"], "detect", False, [], "en",
+                                                 "analyse", follow=True)
+        self.bot.enqueue.reset_mock()
+        self.bot.on_message({"chat": self.chat, "text": "gk: detect reverse 1 audio", "from": {"language_code": "en"}})
+        self.bot.enqueue.assert_called_once_with(123, self.source, ["detect:reverse:1"], "detect", True, [], "en",
+                                                 "analyse", follow=True)
+        self.bot.say.assert_not_called()
+
+    def test_lone_detect_with_a_fresh_source_renders_that_source(self):
+        msg = {**self.source, "caption": "gk: detect"}
+        self.bot.on_message(msg)
+        self.bot.enqueue.assert_called_once_with(123, msg, [], "detect", False, [], "en", "analyse")
+        self.bot.say.assert_not_called()
+        self.assertIs(self.bot.last[123][1], msg)
+
+    def test_lone_detect_without_any_source_asks_for_one(self):
+        with patch.object(self.bot, "remembered", return_value=None):
+            self.bot.on_message({"chat": self.chat, "text": "gk: detect", "from": {"language_code": "en"}})
+        self.assertEqual(self.bot.say.call_args.args[1], strings.t("en", "nice_command"))
+        self.bot.enqueue.assert_not_called()
 
     def test_more_ideas_keeps_the_source_and_shows_other_scripts(self):
         profile = suggestions.Profile(3, 48, 0)
@@ -802,6 +840,12 @@ class LinkErrorTests(unittest.TestCase):
         self.assertEqual(dropped, [])
         self.assertEqual(mode, "script")
         self.assertFalse(audio_only)
+        first, link, words, dropped, mode, audio_only = bot.local_request(
+            "https://youtu.be/jNQXAC9IVRw gk: detect slower")
+        self.assertEqual((link, words, dropped, mode, audio_only),
+                         ("https://youtu.be/jNQXAC9IVRw", ["detect:slower:0"], [], "detect", False))
+        first, link, words, dropped, mode, audio_only = bot.local_request("https://youtu.be/jNQXAC9IVRw detect")
+        self.assertEqual((words, dropped, mode), ([], [], "detect"))
 
     def test_fetch_link_refuses_with_the_cause_and_hides_the_output(self):
         link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
