@@ -570,8 +570,9 @@ class Bot:
         chat = chat["id"]
         lang = strings.lang_of(msg.get("from"))
         text = msg.get("text") or msg.get("caption") or ""
-        if not text.startswith("/") and suggestions.direction(text):
+        if not text.startswith("/") and suggestions.direction(text) and not any(self.source_of(msg)):
             # A plain phrase request ("shuffle phrases") gets the scripts, like /how: no source needed.
+            # With a file or link attached the text is a caption: the upload is queued for analysis below.
             self.how(chat, lang, text)
             return
         if text.startswith("/"):

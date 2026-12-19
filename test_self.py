@@ -447,7 +447,7 @@ class RecipeMenuTests(unittest.TestCase):
 
     def test_source_with_plain_caption_queues_analysis(self):
         for caption in ("great track", "Pick me up", "Mix tape", "Slice of life", "Speed it up",
-                        "Grid of 9", "my slow song"):
+                        "Grid of 9", "my slow song", "slow down", "shuffle phrases", "less choppy"):
             with self.subTest(caption=caption):
                 self.bot.enqueue.reset_mock()
                 msg = {**self.source, "caption": caption}
