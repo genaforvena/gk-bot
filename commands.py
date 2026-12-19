@@ -202,7 +202,23 @@ SCRIPT_OPERATORS = ("grid", "slice", "pick", "euclid", "pat", "poly", "mute", "b
                     "speed", "ss", "snap", "stretch", "band", "gain", "seed")
 SCRIPT_MAX_STATEMENTS = 12
 SCRIPT_MAX_CHARS = 300
-SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%_\-"|;\\]+')
+SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%_#\-"|;\\]+')
+
+def _hash_outside_quotes(statement):
+    """`#` is a slot hit inside a quoted pattern (`pat "x#x#"`), and a comment outside it."""
+    in_quotes = False
+    i = 0
+    while i < len(statement):
+        ch = statement[i]
+        if in_quotes and ch == "\\" and i + 1 < len(statement) and statement[i + 1] in ('"', "\\"):
+            i += 2
+            continue
+        if ch == '"':
+            in_quotes = not in_quotes
+        elif ch == "#" and not in_quotes:
+            return True
+        i += 1
+    return False
 
 def _split_statements(body):
     """Statements split on `|` outside double quotes, as gk-lang does (docs/language.md Syntax):
@@ -253,6 +269,7 @@ def _script_parts(body):
         if not statement:
             continue
         if (_head(statement) in SCRIPT_OPERATORS and SCRIPT_TEXT.fullmatch(statement)
+                and not _hash_outside_quotes(statement)
                 and not _unquoted_semicolon(statement) and len(kept) < SCRIPT_MAX_STATEMENTS):
             kept.append(statement)
         else:

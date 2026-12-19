@@ -154,6 +154,14 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.script_words("gk: pat x-_-0 | backwards"),
                          (["pat x-_-0", "backwards"], []))
 
+    def test_hash_inside_quoted_pattern_is_a_hit_not_a_comment(self):
+        # docs/language.md Syntax: `pat "x#x#"` is four hits; unquoted `#` is a comment gk strips,
+        # which would swallow later statements the bot joins with `|` on one line.
+        self.assertEqual(commands.script_words('gk: pat "x#x#" | snap'),
+                         (['pat "x#x#"', "snap"], []))
+        self.assertEqual(commands.script_words('gk: grid 2 # note | snap'),
+                         (["snap"], ["grid 2 # note"]))
+
     def test_bad_statements_are_dropped_and_the_rest_kept(self):
         kept, dropped = commands.script_words("gk: nosuch 3 | grid 1 | evil /etc/passwd")
         self.assertEqual(kept, ["grid 1"])
