@@ -378,6 +378,11 @@ def rounds(text):
                 page = int(bits[2])
             out.append(("detect", (name, page)))
             continue
+        if _head(part) in SCRIPT_OPERATORS:
+            kept, _ = _script_parts(part)
+            if kept:
+                out.append(("script", kept))
+                continue
         found = script_words(part)
         if found:
             out.append(("script", found[0]))

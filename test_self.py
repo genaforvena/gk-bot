@@ -210,6 +210,24 @@ class ScriptTests(unittest.TestCase):
         self.assertIsNone(commands.rounds("gk: slice *2 ;; ;; slice /3"))
         self.assertIsNone(commands.rounds(" ;; ".join(["slice *2"] * 13)))
 
+    def test_single_operator_round_is_a_script_statement(self):
+        # A round of a `;;` message may be one operator statement without a `|`; parsing it
+        # through the legacy amc reader dropped `euclid 3 8`/`mix`/`mute` or expanded `snap`
+        # into a fresh random mix instead of running the statement (found 2026-12-19).
+        self.assertEqual(commands.rounds("grid 2 ;; euclid 3 8"),
+                         [("script", ["grid 2"]), ("script", ["euclid 3 8"])])
+        self.assertEqual(commands.rounds('gk: grid 2 ;; mix "pat bembe"'),
+                         [("script", ["grid 2"]), ("script", ['mix "pat bembe"'])])
+        self.assertEqual(commands.rounds("gk: grid 2 ;; snap ;; mute 2 ;; seed 7"),
+                         [("script", ["grid 2"]), ("script", ["snap"]),
+                          ("script", ["mute 2"]), ("script", ["seed 7"])])
+        self.assertEqual(commands.rounds("gk: grid 2 ;; backwards 0.5"),
+                         [("script", ["grid 2"]), ("script", ["backwards 0.5"])])
+        # legacy amc rounds that do not start with a script operator still convert
+        self.assertEqual(commands.rounds("m poly pr 5;4 ;; m q pat tresillo"),
+                         [("script", ["grid 1", "poly 5 against 4"]),
+                          ("script", ["grid 1", "pat tresillo"])])
+
     def test_double_semicolon_inside_quotes_does_not_split_a_round(self):
         # gk-lang treats a quoted `;` as data (quoted_semicolon_is_data), so a quoted
         # `;;` inside mix/pat is never a round separator; a naive split garbled the round
