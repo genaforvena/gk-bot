@@ -296,6 +296,25 @@ def script_words(text):
     return (kept, dropped) if kept else None
 
 
+COMMAND_WORDS = (set(PLAIN_WORDS) | set(PATTERNS) | set(NUMBERS) | set(FLAGS) | set(MODES) | set(SCRIPT_OPERATORS)
+                 | {"l", "pat", "c", "acc", "pr", "m", "amc", "/amc", "audio", "and", "with", "please", "detect"})
+
+
+def looks_like_command(text):
+    """True when text is trying to be a script or command even though read()/script_words() kept nothing.
+
+    A plain caption on a new upload ("great track") is not a script: the bot queues the source for analysis.
+    """
+    body = text.strip()
+    if not body:
+        return False
+    if body.lower().startswith("gk:") or _head(body) in SCRIPT_OPERATORS:
+        return True
+    if any(_head(raw) in SCRIPT_OPERATORS for raw in _split_statements(body)):
+        return True
+    return body.split()[0].lower() in COMMAND_WORDS
+
+
 def script_dropped(text):
     """Dropped statements when a message explicitly starts with `gk:` and every statement was dropped.
 

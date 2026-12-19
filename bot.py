@@ -617,8 +617,12 @@ class Bot:
             if not words and bad_script:
                 dropped = bad_script
         if not words and dropped and (kind or link or self.remembered(chat)):
-            self.say(chat, strings.t(lang, "not_understood") + strings.t(lang, "skipped", words=" ".join(dropped)[:200]))
-            return
+            if not (kind or link) or commands.looks_like_command(text):
+                self.say(chat, strings.t(lang, "not_understood")
+                         + strings.t(lang, "skipped", words=" ".join(dropped)[:200]))
+                return
+            # A plain caption on a new upload ("great track") is not a script: queue the source for analysis.
+            dropped = []
         if kind or link:
             self.count("source", kind or "link")
             with self.lock:

@@ -445,6 +445,22 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.enqueue.assert_called_once_with(123, self.source, [], "suggest", True, [], "en", None)
         self.bot.say.assert_not_called()
 
+    def test_source_with_plain_caption_queues_analysis(self):
+        msg = {**self.source, "caption": "great track"}
+        self.bot.on_message(msg)
+        self.bot.enqueue.assert_called_once_with(123, msg, [], "suggest", True, [], "en", None)
+        self.bot.say.assert_not_called()
+
+    def test_source_with_failed_script_caption_reports_dropped(self):
+        for caption in ('gk: acc "0, -6"', "l 999999"):
+            with self.subTest(caption=caption):
+                self.bot.say.reset_mock()
+                self.bot.enqueue.reset_mock()
+                self.bot.on_message({**self.source, "caption": caption})
+                self.bot.enqueue.assert_not_called()
+                body = self.bot.say.call_args.args[1]
+                self.assertTrue(body.startswith(strings.t("en", "not_understood")), body)
+
     def test_lone_detect_runs_a_detect_pass_on_the_latest_mix(self):
         self.bot.last[123] = (time.time(), self.source)
         self.bot.on_message({"chat": self.chat, "text": "gk: detect", "from": {"language_code": "en"}})
