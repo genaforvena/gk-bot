@@ -207,6 +207,13 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.rounds("m poly pr 5;4 ;; detect"),
                          [("script", ["grid 1", "poly 5 against 4"], []), ("detect", ("", 0))])
         self.assertIsNone(commands.rounds("plain words no rounds at all"))
+        # a `gk:` prefix before the first round must not swallow a leading `detect` round
+        self.assertEqual(commands.rounds("gk: detect ;; grid 2"),
+                         [("detect", ("", 0)), ("script", ["grid 2"], [])])
+        self.assertEqual(commands.rounds("gk: detect grinder 1 ;; pat tresillo"),
+                         [("detect", ("grinder", 1)), ("script", ["pat tresillo"], [])])
+        self.assertEqual(commands.rounds("GK: detect ;; grid 2"),
+                         [("detect", ("", 0)), ("script", ["grid 2"], [])])
         self.assertIsNone(commands.rounds("gk: grid 1 ;; foo"))
         self.assertIsNone(commands.rounds("gk: slice *2 ;; ;; slice /3"))
         self.assertIsNone(commands.rounds(" ;; ".join(["slice *2"] * 13)))

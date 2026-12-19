@@ -360,6 +360,10 @@ def rounds(text):
     script_words()/_script_parts(), detect entries are ("detect", (name, page)).
     """
     body = text.strip()
+    # A script message may carry the `gk:` prefix before its rounds; strip it first so a
+    # first round of `detect` (not a script operator) still parses as a detect pass.
+    if body.lower().startswith("gk:"):
+        body = body[3:].strip()
     if len(body) > ROUNDS_MAX_CHARS:
         return None
     parts = [part.strip() for part in _split_rounds(body)]
