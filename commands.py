@@ -355,9 +355,9 @@ def _split_rounds(body):
 def rounds(text):
     """Split a multi-round message into round texts, or None when it is single-round.
 
-    Returns a list of (kind, payload) where kind is "script", "detect" or "amc";
-    script payloads are statement lists from script_words(), amc payloads are
-    word lists from read(), detect payloads are (name, page).
+    Returns a list of entries where kind is "script", "detect" or "amc";
+    script entries are ("script", statements, dropped) from
+    script_words()/_script_parts(), detect entries are ("detect", (name, page)).
     """
     body = text.strip()
     if len(body) > ROUNDS_MAX_CHARS:
@@ -379,20 +379,20 @@ def rounds(text):
             out.append(("detect", (name, page)))
             continue
         if _head(part) in SCRIPT_OPERATORS:
-            kept, _ = _script_parts(part)
+            kept, dropped = _script_parts(part)
             if kept:
-                out.append(("script", kept))
+                out.append(("script", kept, dropped))
                 continue
         found = script_words(part)
         if found:
-            out.append(("script", found[0]))
+            out.append(("script", found[0], found[1]))
             continue
         words, dropped, mode = read(part)
         if not words:
             return None
         statements, extra = to_script(words, mode)
         if statements:
-            out.append(("script", statements))
+            out.append(("script", statements, dropped + extra))
             continue
         if dropped or extra:
             return None

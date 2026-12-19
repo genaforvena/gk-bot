@@ -588,7 +588,7 @@ class Bot:
                 self.epoch[chat] = self.epoch.get(chat, 0) + 1
             self.output_cache.drop(chat)
             if multi:
-                self.enqueue_rounds(chat, msg, multi, wants_audio_only(text), [], lang, first_is_follow=False)
+                self.enqueue_rounds(chat, msg, multi, wants_audio_only(text), lang, first_is_follow=False)
             elif words:
                 self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
@@ -598,7 +598,7 @@ class Bot:
         source = replied if replied and any(self.source_of(replied)) else self.remembered(chat)
         if multi:
             if source or self.remembered(chat):
-                self.enqueue_rounds(chat, source, multi, wants_audio_only(text), [], lang, first_is_follow=True)
+                self.enqueue_rounds(chat, source, multi, wants_audio_only(text), lang, first_is_follow=True)
             else:
                 self.say(chat, strings.t(lang, "nice_command"))
         elif words or wants_audio_only(text):
@@ -639,7 +639,7 @@ class Bot:
             if not anchor or not any(self.source_of(anchor)):
                 self.say(chat, strings.t(lang, "no_longer_have"))
                 return
-            self.enqueue_rounds(chat, anchor, reshape_rounds(), "video" not in shown, [], lang,
+            self.enqueue_rounds(chat, anchor, reshape_rounds(), "video" not in shown, lang,
                                 first_is_follow=use_result or self._has_chain(chat))
             return
         if data == "analyse":  # fresh detection on whatever pass renders next
@@ -739,23 +739,25 @@ class Bot:
         """Queue a pass after this chat's latest mix, whatever message was tapped."""
         self.enqueue(chat, msg, words, mode, audio_only, dropped, lang, choice, follow=True)
 
-    def enqueue_rounds(self, chat, anchor, rounds, audio_only, dropped, lang, first_is_follow):
+    def enqueue_rounds(self, chat, anchor, rounds, audio_only, lang, first_is_follow):
         """Queue each `;;` round in order; rounds after the first chain onward."""
-        for index, (kind, payload) in enumerate(rounds):
+        for index, entry in enumerate(rounds):
             follow = first_is_follow if index == 0 else True
+            kind = entry[0]
             if kind == "detect":
-                name, page = payload
+                name, page = entry[1]
                 marker = [f"detect:{name}:{page}"] if name else []
                 if follow:
                     self.enqueue_follow(chat, anchor, marker, "detect", audio_only, [], lang, "analyse")
                 else:
                     self.enqueue(chat, anchor, marker, "detect", audio_only, [], lang, "analyse")
             else:
+                _, payload, dropped = entry
                 choice = "amc_script"
                 if follow:
-                    self.enqueue_follow(chat, anchor, payload, "script", audio_only, dropped if index == 0 else [], lang, choice)
+                    self.enqueue_follow(chat, anchor, payload, "script", audio_only, dropped, lang, choice)
                 else:
-                    self.enqueue(chat, anchor, payload, "script", audio_only, dropped if index == 0 else [], lang, choice)
+                    self.enqueue(chat, anchor, payload, "script", audio_only, dropped, lang, choice)
 
     def finish_job(self):
         with self.lock:

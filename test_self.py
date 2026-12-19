@@ -201,10 +201,11 @@ class ScriptTests(unittest.TestCase):
 
     def test_rounds_split_on_double_semicolon_only(self):
         self.assertEqual(commands.rounds("gk: slice *2 | grid 2 fill ;; detect slower ;; slice /3"),
-                         [("script", ["slice *2", "grid 2 fill"]), ("detect", ("slower", 0)), ("script", ["slice /3"])])
+                         [("script", ["slice *2", "grid 2 fill"], []), ("detect", ("slower", 0)),
+                          ("script", ["slice /3"], [])])
         # single semicolons inside legacy values never split; legacy rounds become scripts
         self.assertEqual(commands.rounds("m poly pr 5;4 ;; detect"),
-                         [("script", ["grid 1", "poly 5 against 4"]), ("detect", ("", 0))])
+                         [("script", ["grid 1", "poly 5 against 4"], []), ("detect", ("", 0))])
         self.assertIsNone(commands.rounds("plain words no rounds at all"))
         self.assertIsNone(commands.rounds("gk: grid 1 ;; foo"))
         self.assertIsNone(commands.rounds("gk: slice *2 ;; ;; slice /3"))
@@ -215,27 +216,43 @@ class ScriptTests(unittest.TestCase):
         # through the legacy amc reader dropped `euclid 3 8`/`mix`/`mute` or expanded `snap`
         # into a fresh random mix instead of running the statement (found 2026-12-19).
         self.assertEqual(commands.rounds("grid 2 ;; euclid 3 8"),
-                         [("script", ["grid 2"]), ("script", ["euclid 3 8"])])
+                         [("script", ["grid 2"], []), ("script", ["euclid 3 8"], [])])
         self.assertEqual(commands.rounds('gk: grid 2 ;; mix "pat bembe"'),
-                         [("script", ["grid 2"]), ("script", ['mix "pat bembe"'])])
+                         [("script", ["grid 2"], []), ("script", ['mix "pat bembe"'], [])])
         self.assertEqual(commands.rounds("gk: grid 2 ;; snap ;; mute 2 ;; seed 7"),
-                         [("script", ["grid 2"]), ("script", ["snap"]),
-                          ("script", ["mute 2"]), ("script", ["seed 7"])])
+                         [("script", ["grid 2"], []), ("script", ["snap"], []),
+                          ("script", ["mute 2"], []), ("script", ["seed 7"], [])])
         self.assertEqual(commands.rounds("gk: grid 2 ;; backwards 0.5"),
-                         [("script", ["grid 2"]), ("script", ["backwards 0.5"])])
+                         [("script", ["grid 2"], []), ("script", ["backwards 0.5"], [])])
         # legacy amc rounds that do not start with a script operator still convert
         self.assertEqual(commands.rounds("m poly pr 5;4 ;; m q pat tresillo"),
-                         [("script", ["grid 1", "poly 5 against 4"]),
-                          ("script", ["grid 1", "pat tresillo"])])
+                         [("script", ["grid 1", "poly 5 against 4"], []),
+                          ("script", ["grid 1", "pat tresillo"], [])])
+        # each round keeps its own dropped statements so the bot can report them
+        self.assertEqual(commands.rounds("gk: grid 2 ;; grid 4 | bogus"),
+                         [("script", ["grid 2"], []), ("script", ["grid 4"], ["bogus"])])
+
+    def test_round_dropped_statements_reach_their_own_round(self):
+        calls = []
+        b = bot.Bot.__new__(bot.Bot)
+        b.enqueue = lambda *a, **k: calls.append(("queue", a))
+        b.enqueue_follow = lambda *a, **k: calls.append(("follow", a))
+        rounds = commands.rounds("gk: grid 2 ;; grid 4 | bogus")
+        b.enqueue_rounds(1, "anchor", rounds, False, "en", first_is_follow=True)
+        self.assertEqual([c[0] for c in calls], ["follow", "follow"])
+        # enqueue_follow(chat, msg, words, mode, audio_only, dropped, lang, choice)
+        self.assertEqual(calls[0][1][5], [])
+        self.assertEqual(calls[1][1][2], ["grid 4"])
+        self.assertEqual(calls[1][1][5], ["bogus"])
 
     def test_double_semicolon_inside_quotes_does_not_split_a_round(self):
         # gk-lang treats a quoted `;` as data (quoted_semicolon_is_data), so a quoted
         # `;;` inside mix/pat is never a round separator; a naive split garbled the round
         # into script/amc fragments or dropped the message (found 2026-12-16).
         self.assertEqual(commands.rounds('gk: mix "a;;b" | grid 1 ;; slice *2'),
-                         [("script", ['mix "a;;b"', "grid 1"]), ("script", ["slice *2"])])
+                         [("script", ['mix "a;;b"', "grid 1"], []), ("script", ["slice *2"], [])])
         self.assertEqual(commands.rounds('gk: grid 1 ;; mix "a;;b | grid 1"'),
-                         [("script", ["grid 1"]), ("script", ['mix "a;;b | grid 1"'])])
+                         [("script", ["grid 1"], []), ("script", ['mix "a;;b | grid 1"'], [])])
         # a quoted `;;` alone is not a round separator at all, so single-round script path applies
         self.assertIsNone(commands.rounds('gk: mix "a;;b"'))
         self.assertEqual(commands.script_words('gk: mix "a;;b"'), (['mix "a;;b"'], []))
@@ -243,9 +260,10 @@ class ScriptTests(unittest.TestCase):
         self.assertIsNone(commands.rounds('gk: grid 1 # note ;; grid 2'))
         self.assertEqual(commands.script_words('gk: grid 1 # note ;; grid 2'), (['grid 1'], []))
         self.assertEqual(commands.rounds('gk: grid 1 # note\n;; grid 2'),
-                         [("script", ["grid 1"]), ("script", ["grid 2"])])
+                         [("script", ["grid 1"], []), ("script", ["grid 2"], [])])
         self.assertEqual(commands.rounds('m poly pr 5;4 ;; mix "a;;b" | grid 1'),
-                         [("script", ["grid 1", "poly 5 against 4"]), ("script", ['mix "a;;b"', "grid 1"])])
+                         [("script", ["grid 1", "poly 5 against 4"], []),
+                          ("script", ['mix "a;;b"', "grid 1"], [])])
 
     def test_unquoted_semicolon_drops_the_statement_like_gk(self):
         # gk-lang rejects an unquoted `;` anywhere in a statement; keeping it let gk exit 2 with
