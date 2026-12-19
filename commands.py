@@ -204,29 +204,23 @@ SCRIPT_MAX_STATEMENTS = 12
 SCRIPT_MAX_CHARS = 300
 SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%_#\-"|;\\]+')
 
-def _hash_outside_quotes(statement):
-    """`#` is a slot hit inside a quoted pattern (`pat "x#x#"`), and a comment outside it."""
-    in_quotes = False
-    i = 0
-    while i < len(statement):
-        ch = statement[i]
-        if in_quotes and ch == "\\" and i + 1 < len(statement) and statement[i + 1] in ('"', "\\"):
-            i += 2
-            continue
-        if ch == '"':
-            in_quotes = not in_quotes
-        elif ch == "#" and not in_quotes:
-            return True
-        i += 1
-    return False
-
 def _split_statements(body):
-    """Statements split on `|` outside double quotes, as gk-lang does (docs/language.md Syntax):
-    a `|` inside `mix "..."` or a quoted slot string is part of that one statement."""
-    parts, cur, in_quotes = [], [], False
+    """Split a script body into statements as gk-lang does (docs/language.md Syntax):
+    `|` or a newline outside quotes, ignoring `#` comments outside quotes; a `#` inside
+    a quoted slot string (`pat "x#x#"`) is a hit."""
+    parts, cur, in_quotes, in_comment = [], [], False, False
     i = 0
     while i < len(body):
         ch = body[i]
+        if in_comment:
+            if ch in "\r\n":
+                in_comment = False
+                parts.append("".join(cur))
+                cur = []
+                if ch == "\r" and i + 1 < len(body) and body[i + 1] == "\n":
+                    i += 1
+            i += 1
+            continue
         if in_quotes and ch == "\\" and i + 1 < len(body) and body[i + 1] in ('"', "\\"):
             cur.append(ch)
             cur.append(body[i + 1])
@@ -235,9 +229,13 @@ def _split_statements(body):
         if ch == '"':
             in_quotes = not in_quotes
             cur.append(ch)
-        elif ch == "|" and not in_quotes:
+        elif ch == "#" and not in_quotes:
+            in_comment = True
+        elif ch in "|\r\n" and not in_quotes:
             parts.append("".join(cur))
             cur = []
+            if ch == "\r" and i + 1 < len(body) and body[i + 1] == "\n":
+                i += 1
         else:
             cur.append(ch)
         i += 1
@@ -269,7 +267,6 @@ def _script_parts(body):
         if not statement:
             continue
         if (_head(statement) in SCRIPT_OPERATORS and SCRIPT_TEXT.fullmatch(statement)
-                and not _hash_outside_quotes(statement)
                 and not _unquoted_semicolon(statement) and len(kept) < SCRIPT_MAX_STATEMENTS):
             kept.append(statement)
         else:
@@ -285,7 +282,7 @@ def script_words(text):
     body = text.strip()
     if body.lower().startswith("gk:"):
         body = body[3:]
-    elif "|" in body:
+    elif any(sep in body for sep in "|\r\n"):
         if not any(_head(raw) in SCRIPT_OPERATORS for raw in _split_statements(body)):
             return None
     else:

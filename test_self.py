@@ -160,7 +160,15 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.script_words('gk: pat "x#x#" | snap'),
                          (['pat "x#x#"', "snap"], []))
         self.assertEqual(commands.script_words('gk: grid 2 # note | snap'),
-                         (["snap"], ["grid 2 # note"]))
+                         (["grid 2"], []))
+
+    def test_newlines_and_comments_separate_script_statements(self):
+        self.assertEqual(commands.script_words("gk: grid 2\npat x__x | snap"),
+                         (["grid 2", "pat x__x", "snap"], []))
+        self.assertEqual(commands.script_words("grid 2\npat x__x\nsnap"),
+                         (["grid 2", "pat x__x", "snap"], []))
+        self.assertEqual(commands.script_words("gk: grid 2 # pick one\r\npat x__x\n# done\nsnap"),
+                         (["grid 2", "pat x__x", "snap"], []))
 
     def test_bad_statements_are_dropped_and_the_rest_kept(self):
         kept, dropped = commands.script_words("gk: nosuch 3 | grid 1 | evil /etc/passwd")
