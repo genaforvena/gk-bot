@@ -94,6 +94,8 @@ class Guest(bot.Bot):
                 copy = (button.get("copy_text") or {}).get("text")
                 if copy is None:
                     raise ValueError(f"Button {index + 1} does nothing when tapped.")
+                self.state["transcript"].append({"speaker": "guest", "action": "copy",
+                                                 "value": copy, "at": time.time()})
                 msg = self.message()
                 msg["text"] = copy
                 try:
