@@ -542,6 +542,19 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.enqueue.assert_called_once_with(123, self.source, ["slice *2 env 44", "grid 2", "pick random"],
                                                  "script", False, [], "en", "gk_intro", follow=True)
 
+    def test_repeat_keeps_the_seed_and_sound_only_keeps_it_too(self):
+        words = ["seed 80039", "slice /4 env 36", "grid 3 fill", "pick random", "speed 0.85"]
+        for callback, extra, audio_only in (("ag", {}, True),
+                                            ("ag", {"video": {"file_id": "v"}}, False),
+                                            ("au", {}, True)):
+            with self.subTest(callback=callback, extra=bool(extra)):
+                self.bot.enqueue.reset_mock()
+                self.press(callback, caption="gk: " + " | ".join(words),
+                           reply_to_message=self.source, **extra)
+                used = self.bot.enqueue.call_args.args
+                self.assertEqual(used[2], words)
+                self.assertEqual(used[4], audio_only)
+
     def test_last_generation_edit_button_still_preserves_seed_on_its_previous_input(self):
         words = ["seed 17", "slice *2 env 44", "grid 2 fill"]
         self.press("edit:backwards", caption="gk: " + " | ".join(words), reply_to_message=self.source)

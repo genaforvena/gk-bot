@@ -753,9 +753,11 @@ class Bot:
             return
         if data == "au":
             words, audio_only = found[0], True
-        elif data in ("ag", "rn"):
+        elif data == "ag":  # repeat the same script, seed included, so the draw is the same
+            words, audio_only = found[0], "video" not in shown
+        elif data == "rn":
             words = [w for w in found[0] if w.split()[0].lower() != "seed"]
-            audio_only = data == "ag" and "video" not in shown
+            audio_only = False
         else:
             return
         self.enqueue_follow(chat, anchor, words, "script", audio_only, [], lang, data)
