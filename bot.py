@@ -168,9 +168,20 @@ def fetch_link(link, work, audio_only):
     return got[0]
 
 
+NOTE_LIMIT = 400
+
+
+def clip_note(text):
+    """Cap a gk note for a Telegram caption without cutting a word in half."""
+    if len(text) <= NOTE_LIMIT:
+        return text
+    cut = text[:NOTE_LIMIT].rsplit(" ", 1)[0]
+    return (cut or text[:NOTE_LIMIT]) + "…"
+
+
 def gk_notes(stderr):
     """gk's dropped-statement notes (`note: ...` lines on stderr, own script words only), capped for a caption."""
-    return [("gk_note", {"note": line.strip()[5:].strip()[:200]}) for line in stderr.splitlines() if line.strip().startswith("note:")]
+    return [("gk_note", {"note": clip_note(line.strip()[5:].strip())}) for line in stderr.splitlines() if line.strip().startswith("note:")]
 
 
 def gk_refusal(detail, stderr_lines=()):
@@ -186,7 +197,7 @@ def gk_refusal(detail, stderr_lines=()):
     for line in stderr_lines:
         line = line.strip()
         if line.startswith("note:"):
-            note = line[5:].strip()[:200]
+            note = clip_note(line[5:].strip())
             if note and note not in notes:
                 notes.append(note)
     if notes:

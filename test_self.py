@@ -1102,7 +1102,16 @@ class ApiTests(unittest.TestCase):
         self.assertEqual([strings.t("en", k, **n) for k, n in notes],
                          ["gk: 'layer' (dropped); use 'mix \"...\"'", "gk: 'slice 250%' (dropped)"])
         self.assertEqual(bot.gk_notes(""), [])
-        self.assertEqual(len(bot.gk_notes("note: " + "x" * 300)[0][1]["note"]), 200)
+        long_note = "x " * 300
+        clipped = bot.gk_notes("note: " + long_note)[0][1]["note"]
+        self.assertTrue(clipped.endswith("…"))
+        self.assertLessEqual(len(clipped), bot.NOTE_LIMIT + 1)
+        self.assertEqual(clipped[:-1], long_note[:bot.NOTE_LIMIT].rsplit(" ", 1)[0])
+        # the slice note that once lost "unchanged (dropped)" stays whole
+        slice_note = ("slice takes a length in ms (slice 250), or /N or *N beats (slice /4), "
+                      "with an optional env PCT 0-50 (slice 250 env 8), got extra word '1' "
+                      "(write slice 1); the slice is unchanged (dropped)")
+        self.assertEqual(bot.gk_notes("note: " + slice_note)[0][1]["note"], slice_note)
 
     def test_gk_refusal_keeps_the_reason_on_one_line(self):
         # a failed script must tell the user why gk refused it, not just "try another file"
