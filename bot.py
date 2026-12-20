@@ -275,7 +275,7 @@ def make_random_command():
     draft can be sent as-is or tweaked and still parse.
     """
     for _ in range(40):
-        profile = suggestions.Profile(random.randint(1, 4), random.randint(32, 56),
+        profile = suggestions.Profile(random.randint(1, 4), random.randint(32, suggestions.ENV_MAX),
                                       random.randint(0, 1), random.randint(1, 3))
         page = random.randint(0, 1)
         options = suggestions.scripts(profile, page)

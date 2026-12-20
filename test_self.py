@@ -3,6 +3,7 @@
 Run: python3 -m unittest test_self
 """
 from contextlib import redirect_stderr, redirect_stdout
+import re
 import io
 import json
 from pathlib import Path
@@ -338,6 +339,15 @@ class RecipeMenuTests(unittest.TestCase):
     def press(self, callback, **fields):
         self.bot.on_button({"id": "test", "data": callback, "message": {"chat": self.chat, **fields}})
 
+    def test_suggestions_and_explorations_stay_within_gk_env_range(self):
+        profile = suggestions.Profile(4, 56, 1)
+        texts = [script for _, script in suggestions.scripts(profile, 0)]
+        for key in suggestions.DIRECTIONS:
+            texts.extend(suggestions.explorations(key, profile))
+        for text in texts:
+            for env in re.findall(r"\benv (\d+)", text):
+                self.assertLessEqual(int(env), suggestions.ENV_MAX, text)
+
     def test_equal_duration_inputs_generate_different_commands(self):
         loud = (1000).to_bytes(2, "little", signed=True)
         silence = bytes(2)
@@ -362,6 +372,8 @@ class RecipeMenuTests(unittest.TestCase):
                     found = commands.script_words(text)
                     self.assertIsNotNone(found, text)
                     self.assertEqual(found[1], [], text)
+                    for env in re.findall(r"\benv (\d+)", text):
+                        self.assertLessEqual(int(env), suggestions.ENV_MAX, text)
                 # only control callbacks remain (more-page, commands)
                 self.assertTrue(all(len(c.encode()) <= 64 for c in callbacks))
                 result = json.loads(bot.recipe_keyboard("en", profile, page, "audio", edit_words=["seed 17", "slice *2 env 44", "grid 2 fill"]))["inline_keyboard"]
@@ -410,19 +422,19 @@ class RecipeMenuTests(unittest.TestCase):
         for unknown in ("do not shuffle phrases", "reverse | seed 90", "???"):
             self.assertEqual(ask("/how " + unknown)[1], menu)
         self.bot.epoch[123] = 2
-        profile = suggestions.Profile(4, 51, 0)
+        profile = suggestions.Profile(4, 50, 0)
         self.bot.remember_profile(123, 2, profile)
         self.bot.remember_profile(123, 1, suggestions.Profile(1, 32, 1))
         question = "/how How do I shuffle phrases?"
-        self.assertIn("slice *4 env 51", ask(question)[1][0])
-        self.assertNotIn("env 51", ask(question, chat=456)[1][0])
+        self.assertIn("slice *4 env 50", ask(question)[1][0])
+        self.assertNotIn("env 50", ask(question, chat=456)[1][0])
         with patch.object(bot.time, "monotonic", return_value=bot.time.monotonic() + 3601):
-            self.assertNotIn("env 51", ask(question)[1][0])
+            self.assertNotIn("env 50", ask(question)[1][0])
         self.bot.suggest.assert_not_called()
         self.bot.enqueue.assert_not_called()
         self.bot.remember_profile(123, 2, profile)
         self.bot.on_message(self.source)
-        self.assertNotIn("env 51", ask(question)[1][0])
+        self.assertNotIn("env 50", ask(question)[1][0])
 
 
     def test_a_plain_phrase_request_answers_like_how(self):

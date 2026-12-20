@@ -10,6 +10,7 @@ import sys
 RATE = 8000
 FRAME = RATE // 50
 SECONDS = 24
+ENV_MAX = 50  # gk language: env takes 0-50; larger values drop the slice statement
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ def decode_button(data):
         beats, span, fade, gap, accent, page = map(int, (beats, span, fade, gap, accent, page))
     except ValueError:
         return None
+    # Old chat buttons may carry a fade up to 56; scripts() clamps it to ENV_MAX when building text.
     if 1 <= beats <= 4 and 0 <= span <= 8 and 32 <= fade <= 56 and gap in (0, 1) and 1 <= accent <= 3 and page in (0, 1):
         return Profile(beats, fade, gap, accent, span), page
     return None
@@ -66,7 +68,7 @@ def analyse(pcm):
     quiet = 1 - sum(spans) / len(levels)
     phrase = 2 + min(sustain, 2.5) * 0.8 - min(attack_rate, 4) * 0.35
     beats = 1 if len(levels) < 70 else min(4, max(2, round(phrase)))
-    fade = min(56, max(32, round(40 + min(sustain, 2) * 6 - attack_rate)))
+    fade = min(ENV_MAX, max(32, round(40 + min(sustain, 2) * 6 - attack_rate)))
     accent = round(3 - min(attack_rate, 4) / 2)
     span = round(statistics.median([s / 50 for s in spans])) if spans else 0
     return Profile(beats, fade, int(quiet >= 0.32), accent, min(8, max(0, span)))
@@ -76,7 +78,7 @@ def _slice_stmt(rng, beats, fade):
     """One slice statement: length anchored on the measured beats, fade jittered."""
     span = rng.choice([beats, beats, beats + 1, max(1, beats - 1)])
     length = rng.choice([f"*{span}", f"/{rng.choice([2, 3, 4])}", f"*{span}"])
-    env = max(32, min(56, fade + rng.randint(-6, 6)))
+    env = max(32, min(ENV_MAX, fade + rng.randint(-6, 6)))
     return f"slice {length} env {env}"
 
 
@@ -111,7 +113,7 @@ def scripts(profile, page=0, rng=None):
     """
     import random as _random
     rng = rng or _random
-    beats, fade, gap, span = profile.beats, profile.fade, profile.gap, profile.span
+    beats, fade, gap, span = profile.beats, min(ENV_MAX, max(32, profile.fade)), profile.gap, profile.span
     out = []
     seen = set()
     for _ in range(12):
@@ -176,7 +178,7 @@ def direction(request):
 
 def explorations(key, profile):
     """Two related experiments. Keep the rest of the recipe readable."""
-    beats, fade = (profile.beats, profile.fade) if profile else (2, 44)
+    beats, fade = (profile.beats, min(ENV_MAX, max(32, profile.fade))) if profile else (2, 44)
 
     def cut(length, grid=beats, tail=""):
         return f"gk: slice {length} env {fade} | grid {grid} fill | pick random{tail}"
