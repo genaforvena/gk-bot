@@ -901,6 +901,27 @@ class LinkErrorTests(unittest.TestCase):
     def test_the_link_itself_is_never_classified_in(self):
         self.assertEqual(bot.link_error_key(""), "link_failed")
 
+    def test_a_link_quoted_in_a_sentence_is_trimmed_to_the_url(self):
+        """Users paste a link with a period, comma or bracket around it; yt-dlp needs the bare URL."""
+        cases = {
+            "https://youtu.be/jNQXAC9IVRw.": ("https://youtu.be/jNQXAC9IVRw", " "),
+            "<https://youtu.be/jNQXAC9IVRw>": ("https://youtu.be/jNQXAC9IVRw", " "),
+            "(https://youtu.be/jNQXAC9IVRw)": ("https://youtu.be/jNQXAC9IVRw", " "),
+            "«https://youtu.be/jNQXAC9IVRw»": ("https://youtu.be/jNQXAC9IVRw", " "),
+            "https://youtu.be/jNQXAC9IVRw, grid 2": ("https://youtu.be/jNQXAC9IVRw", "  grid 2"),
+            "listen https://youtu.be/jNQXAC9IVRw. slow down": ("https://youtu.be/jNQXAC9IVRw",
+                                                                   "listen   slow down"),
+            "https://www.youtube.com/watch?v=jNQXAC9IVRw&t=10s": (
+                "https://www.youtube.com/watch?v=jNQXAC9IVRw&t=10s", " "),
+        }
+        for text, (link, words) in cases.items():
+            self.assertEqual(bot.find_link(text), link, text)
+            self.assertEqual(bot.words_of(text), words, text)
+            self.assertEqual(bot.local_request(text)[1], link, text)
+        with self.assertRaises(bot.Refused) as caught:
+            bot.find_link("https://example.com/x.")
+        self.assertEqual(caught.exception.key, "only_links")
+
     def test_local_request_keeps_the_whole_script_after_a_link(self):
         first, link, words, dropped, mode, audio_only = bot.local_request(
             "https://youtu.be/jNQXAC9IVRw gk: seed 7 | slice /2 | grid 2 fill | pick random")

@@ -93,20 +93,60 @@ def probe(path):
     return _num(out.get("format", {}).get("duration")), picture, channels
 
 
+URL_RE = re.compile(r"https?://\S+")
+# Punctuation a sentence or bracket adds after a pasted link; never part of a YouTube/SoundCloud
+# URL, and yt-dlp rejects the link when it stays attached (`https://youtu.be/ID.` -> bad ID).
+URL_TRAILING = ".,;:!?\"'»”’…"
+URL_CLOSERS = {")": "(", "]": "[", "}": "{", ">": "<", "»": "«", "”": "\"", "’": "'"}
+
+
+def trimmed_link(raw):
+    """The link without a closing bracket/punctuation the sentence put after it."""
+    link = raw
+    while link:
+        ch = link[-1]
+        if ch in URL_TRAILING:
+            link = link[:-1]
+        elif ch in URL_CLOSERS and link.count(ch) > link.count(URL_CLOSERS[ch]):
+            link = link[:-1]
+        else:
+            break
+    return link
+
+
+def _link_spans(text):
+    """(start, end, url) for each link, also taking an enclosing <...>/(...)/quotes with it."""
+    for m in URL_RE.finditer(text):
+        start, end = m.span()
+        raw = m.group(0)
+        link = trimmed_link(raw)
+        removed = raw[len(link):]
+        if removed and start > 0:
+            opener = URL_CLOSERS.get(removed[0])
+            if opener and text[start - 1] == opener:
+                start -= 1
+        yield start, end, link
+
+
 def find_link(text):
-    m = re.search(r"https?://\S+", text)
-    if not m:
-        return None
-    parts = urllib.parse.urlsplit(m.group(0))
-    host = (parts.hostname or "").lower()
-    if parts.netloc.lower() != host or not any(host == h or host.endswith("." + h) for h in HOSTS):
-        raise Refused("only_links")
-    return m.group(0)
+    for _, _, link in _link_spans(text):
+        parts = urllib.parse.urlsplit(link)
+        host = (parts.hostname or "").lower()
+        if parts.netloc.lower() != host or not any(host == h or host.endswith("." + h) for h in HOSTS):
+            raise Refused("only_links")
+        return link
+    return None
 
 
 def words_of(text):
     """The command part of a message: the text without its link."""
-    return re.sub(r"https?://\S+", " ", text)
+    out, last = [], 0
+    for start, end, _ in _link_spans(text):
+        out.append(text[last:start])
+        out.append(" ")
+        last = end
+    out.append(text[last:])
+    return "".join(out)
 
 
 def wants_audio_only(text):
