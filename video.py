@@ -57,6 +57,21 @@ def video_maxrate_k(seconds):
     return int(max(300, min(1100, kbps)))
 
 
+def frame_cuts(timeline, mix_seconds):
+    """Yield (start, length, reverse, offset) for each output frame.
+
+    The edit list's place_ms is output time already (gk applies stretch to the edit list before
+    logging it), so frame n sits at n/FPS exactly; only the frame count follows the mix length.
+    """
+    at = 0
+    for n in range(int(mix_seconds * FPS)):
+        t = n * 1000 / FPS
+        while at + 1 < len(timeline) and timeline[at + 1][0] <= t:
+            at += 1
+        place, start, length, reverse = timeline[at]
+        yield start, length, reverse, min(max(t - place, 0), length)
+
+
 def render(src, timeline, total_ms, mix, mix_seconds, out, work, max_seconds, run, safe_in):
     frames = work / "frames"
     frames.mkdir()
@@ -65,21 +80,14 @@ def render(src, timeline, total_ms, mix, mix_seconds, out, work, max_seconds, ru
     count = len(list(frames.iterdir()))
     if not count or not timeline or total_ms <= 0:
         raise ValueError("no picture to cut")
-    stretch = mix_seconds * 1000 / total_ms  # whole-mix speed (s, ss) changes the clock
     maxrate = video_maxrate_k(mix_seconds)
     cmd = ["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-",
            "-i", str(mix), "-map", "0:v", "-map", "1:a", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
            "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-maxrate", f"{maxrate}k", "-bufsize", f"{2 * maxrate}k",
            "-c:a", "aac", "-b:a", f"{AUDIO_KBPS}k", "-movflags", "+faststart", "-shortest", str(out)]
     encoder = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    at = 0
     try:
-        for n in range(int(mix_seconds * FPS)):
-            t = n * 1000 / FPS / stretch
-            while at + 1 < len(timeline) and timeline[at + 1][0] <= t:
-                at += 1
-            place, start, length, reverse = timeline[at]
-            offset = min(max(t - place, 0), length)
+        for start, length, reverse, offset in frame_cuts(timeline, mix_seconds):
             moment = start + (length - offset if reverse else offset)
             index = min(max(int(moment * FPS / 1000), 0), count - 1) + 1
             encoder.stdin.write((frames / f"{index:06d}.jpg").read_bytes())

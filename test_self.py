@@ -793,6 +793,16 @@ class TimelineTests(unittest.TestCase):
     def test_empty_edit_list(self):
         self.assertEqual(video.timeline_from_edits(""), ([], 0))
 
+    def test_frame_time_is_output_time_not_rescaled_by_estimated_total(self):
+        # gk logs place_ms in output time (stretch included); a timeline total shorter than the
+        # mix (last grain clipped at the source end) must not speed the picture clock up.
+        timeline = [(0, 100, 1000, False), (1000, 5000, 1000, False)]
+        frames = list(video.frame_cuts(timeline, 2.0))
+        self.assertEqual(len(frames), 48)
+        self.assertEqual(frames[0][0], 100)
+        self.assertEqual(frames[24][0], 5000)  # exactly at place 1000 ms
+        self.assertEqual(frames[47][3], 47 * 1000 / video.FPS - 1000)
+
 
 class QueueTests(unittest.TestCase):
     def setUp(self):
