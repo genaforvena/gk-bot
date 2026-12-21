@@ -25,7 +25,7 @@ REMEMBER_SECONDS = 3600
 API_BASE = os.environ.get("GK_BOT_API", "").rstrip("/")
 IN_LIMIT, OUT_LIMIT = (200_000_000, 200_000_000) if API_BASE else (20_000_000, 49_000_000)
 HOSTS = ("youtube.com", "youtu.be", "soundcloud.com")
-FORMATS = {"ogg", "mp3", "wav", "flac", "aac", "aiff", "caf", "amr", "mov", "matroska", "avi", "mpegts", "mpeg"}
+FORMATS = {"ogg", "mp3", "wav", "w64", "flac", "aac", "aiff", "caf", "amr", "mov", "matroska", "avi", "mpegts", "mpeg"}
 SAFE_IN = ["-protocol_whitelist", "file,pipe"]
 STYLES = {  # button id -> script statements (labels: strings.TEXT["style_" + id])
     "rw": ["slice *1", "grid 2", "pick random"],
