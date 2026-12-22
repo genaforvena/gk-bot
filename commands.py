@@ -135,10 +135,38 @@ def to_script(words, mode):
             return [], [key]
     statements, dropped = [], []
     seed = opts.pop("seed", None)
+    if mode == "lib":
+        # The library mixer is the separate `gk lib` tool, not a script operator (docs/language.md).
+        # Map the legacy m lib flags onto its CLI so the bot can render it (and cut video from its log).
+        args, policy = [], None
+        if "sim" in opts:
+            policy = "sim"
+        if "con" in opts:
+            policy = "con"
+        opts.pop("sim", None)
+        opts.pop("con", None)
+        if policy is not None:
+            args += ["--policy", policy]
+        if "lk" in opts:
+            args += ["--clusters", opts.pop("lk")]
+        if seed is not None:
+            args += ["--seed", seed]
+        # --speed/--tempo are left out: gk lib logs the pre-speed, pre-tempo slot grid (docs/language.md),
+        # so a video cut from that log would drift; drop them with a note instead of shipping bad timing.
+        for key, flag in (("l", "--slice"), ("env", "--env"), ("rv", "--backwards")):
+            if key in opts:
+                value = opts.pop(key)
+                if value is None:
+                    dropped.append(f"m lib {key}")
+                else:
+                    args += [flag, value]
+        for key in ("nofill", "fg"):  # legacy grid fill switches, meaningless for lib
+            opts.pop(key, None)
+        for key, value in opts.items():
+            dropped.append(key if value is None else f"{key} {value}")
+        return args, dropped
     if seed is not None:
         statements.append(f"seed {seed}")
-    if mode == "lib":
-        return [], ["m lib"]
     if mode == "rw":
         length = opts.pop("l", "*1")
         env = opts.pop("env", None)
@@ -190,11 +218,13 @@ def to_script(words, mode):
 
 
 def read_script(text):
-    """Forgiving reader returning (script statements, dropped, "script")."""
+    """Forgiving reader returning (script statements or lib flags, dropped, mode)."""
     words, dropped, mode = read(text)
     if not words:
-        return [], dropped, "script"
+        return [], dropped, "lib" if mode == "lib" else "script"
     statements, extra = to_script(words, mode)
+    if mode == "lib":
+        return statements, dropped + extra, "lib"
     return statements, dropped + extra, "script"
 
 
@@ -461,7 +491,7 @@ def rounds(text):
             out.append(("script", found[0], found[1]))
             continue
         words, dropped, mode = read(part)
-        if not words:
+        if not words or mode == "lib":
             return None
         statements, extra = to_script(words, mode)
         if statements:

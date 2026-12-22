@@ -90,8 +90,22 @@ class ReadScriptTests(unittest.TestCase):
         self.assertEqual(commands.read_script("rework"),
                          (["slice *1", "grid 2", "pick random"], [], "script"))
 
-    def test_lib_and_unsupported_settings_are_dropped_with_a_note(self):
-        self.assertEqual(commands.read_script("m lib sim lk 6"), ([], ["m lib"], "script"))
+    def test_lib_maps_to_gk_lib_flags(self):
+        self.assertEqual(commands.read_script("m lib sim lk 6"),
+                         (["--policy", "sim", "--clusters", "6"], [], "lib"))
+        self.assertEqual(commands.read_script("m lib con lk 8"),
+                         (["--policy", "con", "--clusters", "8"], [], "lib"))
+        self.assertEqual(commands.read_script("m lib"),
+                         ([], [], "lib"))
+        self.assertEqual(
+            commands.read_script("m lib sim seed 7 l 250 env 8 rv 0.5"),
+            (["--policy", "sim", "--seed", "7", "--slice", "250", "--env", "8",
+              "--backwards", "0.5"], [], "lib"))
+        # ss/s are dropped: gk lib's log is the pre-speed/pre-tempo slot grid, so video would drift.
+        self.assertEqual(commands.read_script("m lib sim ss 0.9 s 1.3"),
+                         (["--policy", "sim"], ["ss 0.9", "s 1.3"], "lib"))
+        self.assertEqual(commands.read_script("m lib sim w 4"),
+                         (["--policy", "sim"], ["w 4"], "lib"))
         statements, dropped, _ = commands.read_script("m poly pr 4:1-2000;3")
         self.assertEqual(statements, ["grid 1"])
         self.assertEqual(dropped, ["pr 4:1-2000;3"])
@@ -99,7 +113,7 @@ class ReadScriptTests(unittest.TestCase):
     def test_nothing_said_stays_nothing(self):
         self.assertEqual(commands.read_script(""), ([], [], "script"))
         self.assertEqual(commands.read_script("hello there"), ([], ["hello", "there"], "script"))
-        self.assertEqual(commands.read_script("m lib sim"), ([], ["m lib"], "script"))
+        self.assertEqual(commands.read_script("m lib sim"), (["--policy", "sim"], [], "lib"))
 
     def test_every_style_is_a_valid_gk_script(self):
         for style_id, words in bot.STYLES.items():

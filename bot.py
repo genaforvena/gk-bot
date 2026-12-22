@@ -263,14 +263,22 @@ def make_mix(src, words, mode, want_video, as_voice, work, status=lambda s: None
     grains, outdir = work / "grains.txt", work / "out"
     status("mixing")
     outdir.mkdir()
-    words = list(commands.fill_grids(words))
-    if not any(w.split()[0].lower() == "seed" for w in words):
-        seeded = [f"seed {random.randrange(1, 100000)}", *words]
-        if fits_script_menu(seeded):
-            words = seeded
-    mix = outdir / "script.wav"
+    if mode == "lib":
+        # `gk lib` is a separate tool (docs/language.md); its log feeds the same video timeline.
+        if "--seed" not in words:
+            words = ["--seed", str(random.randrange(1, 100000)), *words]
+        mix = outdir / "lib.wav"
+        gk_cmd = [HERE / "gk", "lib", wav, mix, "--dump-grains", grains, *words]
+    else:
+        words = list(commands.fill_grids(words))
+        if not any(w.split()[0].lower() == "seed" for w in words):
+            seeded = [f"seed {random.randrange(1, 100000)}", *words]
+            if fits_script_menu(seeded):
+                words = seeded
+        mix = outdir / "script.wav"
+        gk_cmd = [HERE / "gk", "-e", " | ".join(words), wav, mix, "--dump-grains", grains]
     try:
-        gk_run = run_process([HERE / "gk", "-e", " | ".join(words), wav, mix, "--dump-grains", grains], timeout=420)
+        gk_run = run_process(gk_cmd, timeout=420)
     except CommandError as e:
         raise gk_refusal(e.detail, e.lines) from None
     except (Refused, subprocess.TimeoutExpired):
@@ -690,7 +698,7 @@ class Bot:
                 self.enqueue_rounds(chat, msg, multi, wants_audio_only(text), lang, first_is_follow=False)
             elif detect is not None:
                 self.enqueue(chat, msg, words, "detect", wants_audio_only(text), [], lang, "analyse")
-            elif words:
+            elif words or mode == "lib":
                 self.enqueue(chat, msg, words, mode, wants_audio_only(text), dropped, lang, "amc_" + mode)
             else:
                 self.enqueue(chat, msg, [], "suggest", True, [], lang, None)
@@ -702,7 +710,7 @@ class Bot:
                 self.enqueue_rounds(chat, source, multi, wants_audio_only(text), lang, first_is_follow=True)
             else:
                 self.say(chat, strings.t(lang, "nice_command"))
-        elif detect is not None or words or wants_audio_only(text):
+        elif detect is not None or words or wants_audio_only(text) or mode == "lib":
             if source or self.remembered(chat):
                 choice = "analyse" if detect is not None else "amc_" + mode
                 self.enqueue_follow(chat, source, words, mode, wants_audio_only(text), dropped, lang, choice)
@@ -933,7 +941,8 @@ class Bot:
             out, as_kind, used, notes = make_mix(src, words, mode, not audio_only, kind == "voice", work, status)
             if out.stat().st_size > OUT_LIMIT:
                 raise Refused("too_big_result")
-            caption = f"gk: {' | '.join(used)}"
+            caption = (f"gk: {' | '.join(used)}" if mode == "script"
+                       else "gk lib " + " ".join(used))
             if dropped:
                 notes.append(("skipped_short", {"words": " ".join(dropped)[:150]}))
             if notes:
@@ -1047,7 +1056,7 @@ if __name__ == "__main__":
         outdir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="gkbot-") as tmp:
             first, link, words, dropped, mode, audio_only = local_request(text)
-            if not words and mode != "detect":
+            if not words and mode not in ("detect", "lib"):
                 print("nothing to run | dropped", dropped)
                 raise SystemExit(0)
             src = fetch_link(link, Path(tmp), audio_only) if link else Path(first)
@@ -1057,6 +1066,7 @@ if __name__ == "__main__":
             out, kind, used, notes = make_mix(src, words, mode, not audio_only, False, Path(tmp))
             dest = outdir / out.name
             dest.write_bytes(out.read_bytes())
-            print(kind, dest.name, dest.stat().st_size, "| script", " | ".join(used), "| dropped", dropped, "|", notes)
+            print(kind, dest.name, dest.stat().st_size, "|", "script" if mode == "script" else mode,
+                  " | ".join(used), "| dropped", dropped, "|", notes)
     else:
         Bot().serve()
