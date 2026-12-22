@@ -328,6 +328,13 @@ class ScriptTests(unittest.TestCase):
                          (["slice *2"], ["grid 1 ;; foo"]))
         self.assertEqual(commands.script_words('gk: mix "a;b" | grid 1'),
                          (['mix "a;b"', "grid 1"], []))
+        # An escaped quote inside quotes does not close them: `;` after it is still quoted data,
+        # as gk-lang's unquoted_semicolon sees it, so the valid statement is kept.
+        self.assertEqual(
+            commands.script_words('gk: grid 2 | mix "pat \\"x;x\\""'),
+            (["grid 2", 'mix "pat \\"x;x\\""'], []))
+        self.assertEqual(commands.script_words('gk: grid 2 | pat tresillo; grid 1'),
+                         (["grid 2"], ["pat tresillo; grid 1"]))
 
     def test_explicit_script_with_nothing_kept_reports_whole_dropped_statement(self):
         self.assertEqual(commands.script_words('gk: acc "0, -6"'), None)

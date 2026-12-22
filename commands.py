@@ -281,10 +281,18 @@ def _head(raw):
 
 
 def _unquoted_semicolon(statement):
-    """As gk-lang's unquoted_semicolon: `;` here is never a separator, so the statement is dropped."""
+    """As gk-lang's unquoted_semicolon: `;` here is never a separator, so the statement is dropped.
+    Inside quotes `\"` and `\\` are escaped, as in `_split_statements`; toggling on the escaped
+    quote would call a `;` after the real closing quote unquoted and drop a valid statement."""
     in_quotes = False
+    escaped = False
     for ch in statement:
-        if ch == '"':
+        if escaped:
+            escaped = False
+            continue
+        if in_quotes and ch == "\\":
+            escaped = True
+        elif ch == '"':
             in_quotes = not in_quotes
         elif ch == ";" and not in_quotes:
             return True
