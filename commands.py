@@ -292,14 +292,21 @@ def _unquoted_semicolon(statement):
 
 
 def _script_parts(body):
-    """Split a script body (the gk: prefix already removed) into (kept, dropped) statements."""
+    """Split a script body (the gk: prefix already removed) into (kept, dropped) statements.
+
+    The 300-character budget is measured on the joined script gk receives, and an overflowing
+    statement is dropped whole: slicing the message text at 300 used to cut a statement
+    mid-word (`slice 250` became `slice 25`) or hide everything after a long comment.
+    """
     kept, dropped = [], []
-    for raw in _split_statements(body[:SCRIPT_MAX_CHARS]):
+    for raw in _split_statements(body):
         statement = " ".join(raw.split())
         if not statement:
             continue
+        fits = len(" | ".join([*kept, statement])) <= SCRIPT_MAX_CHARS
         if (_head(statement) in SCRIPT_OPERATORS and SCRIPT_TEXT.fullmatch(statement)
-                and not _unquoted_semicolon(statement) and len(kept) < SCRIPT_MAX_STATEMENTS):
+                and not _unquoted_semicolon(statement) and len(kept) < SCRIPT_MAX_STATEMENTS
+                and fits):
             kept.append(statement)
         else:
             dropped.append(statement[:40])

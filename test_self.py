@@ -214,6 +214,28 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.script_words('grid 1 | mix "grid 2 | pick random" | backwards 0.5'),
                          (["grid 1", 'mix "grid 2 | pick random"', "backwards 0.5"], []))
 
+    def test_a_long_script_drops_whole_statements_instead_of_cutting_them(self):
+        # The 300-char budget used to slice the message text, so `slice 250` at the boundary
+        # was sent as `slice 25` with nothing reported dropped, and a long comment hid later
+        # statements entirely.
+        pat = "pat " + "x." * 142  # 288 chars; with "gk: " and " | " the slice starts at 292
+        kept, dropped = commands.script_words("gk: " + pat + " | slice 250")
+        self.assertEqual(kept, [pat, "slice 250"])
+        self.assertEqual(dropped, [])
+        # When the joined script really exceeds 300 chars, the overflowing statement is dropped
+        # whole and named, not truncated (288 + 3 + 9 + 3 + 6 = 309 chars here).
+        kept, dropped = commands.script_words("gk: " + pat + " | slice 250 | grid 1")
+        self.assertEqual(kept, [pat, "slice 250"])
+        self.assertEqual(dropped, ["grid 1"])
+        # An oversized single statement is dropped whole and named.
+        longer = "pat " + "x." * 150  # 304 chars
+        kept, dropped = commands.script_words("gk: " + longer + " | grid 1")
+        self.assertEqual(kept, ["grid 1"])
+        self.assertEqual(dropped, [longer[:40]])
+        # A long comment does not hide statements after it.
+        self.assertEqual(commands.script_words("gk: # " + "n" * 400 + "\ngrid 2"),
+                         (["grid 2"], []))
+
     def test_rounds_split_on_double_semicolon_only(self):
         self.assertEqual(commands.rounds("gk: slice *2 | grid 2 fill ;; detect slower ;; slice /3"),
                          [("script", ["slice *2", "grid 2 fill"], []), ("detect", ("slower", 0)),
