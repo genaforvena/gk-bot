@@ -164,6 +164,9 @@ DIRECTIONS = {
     "reverse": ("sometimes backwards", "occasionally backwards", "reverse some cuts",
                 "reverse some phrases", "иногда задом наперёд", "иногда задом наперед"),
     "slow": ("slow down", "slower", "slow it down", "slow", "медленнее", "замедлить"),
+    "mirror": ("mirror the hits", "mirror the order", "mirror", "flip the order",
+               "reverse the order", "reverse the order of hits",
+               "отзеркалить порядок", "зеркально", "в обратном порядке"),
 }
 
 
@@ -195,4 +198,7 @@ def explorations(key, profile):
         return tuple(cut(f"*{beats}", tail=f" | backwards {p}") for p in ("0.25", "0.5"))
     if key == "slow":
         return tuple(cut(f"*{beats}", tail=f" | speed {s}") for s in ("0.9", "0.75"))
+    if key == "mirror":
+        return tuple(cut(f"*{beats}", tail=" | mirror" + more)
+                     for more in ("", " | backwards 0.25"))
     raise ValueError("unknown exploration")

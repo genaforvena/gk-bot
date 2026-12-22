@@ -420,6 +420,7 @@ class RecipeMenuTests(unittest.TestCase):
                                   json.loads(call.kwargs["markup"])["inline_keyboard"]]
         menu = ask("/how")[1]
         self.assertIn("how:shuffle", menu)
+        self.assertIn("how:mirror", menu)
         self.press("how")
         self.assertIn("how:shuffle", self.bot.say.call_args.kwargs["markup"])
         self.press("how:shuffle")
