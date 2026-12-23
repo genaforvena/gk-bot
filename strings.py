@@ -185,6 +185,8 @@ TEXT = {
                    "Я открываю только ссылки на YouTube и SoundCloud. Или пришлите сам файл."),
     "link_failed": ("I could not take that link: longer than 25 minutes, live, private or a playlist?",
                     "Не смог взять эту ссылку: длиннее 25 минут, прямой эфир, закрытое видео или плейлист?"),
+    "link_blocked": ("YouTube is asking for a sign-in or bot check for this server right now, so I cannot take that video. Try another link or send the file.",
+                     "YouTube сейчас требует вход или проверку на бота для этого сервера, поэтому я не могу взять это видео. Попробуйте другую ссылку или пришлите файл."),
     "link_private": ("That video is private, age-restricted or members-only, so I cannot open it.",
                      "Это видео закрытое, с возрастным ограничением или только для участников — я не могу его открыть."),
     "link_live": ("That is a live stream or premiere. Send a finished video.",

@@ -172,7 +172,8 @@ def local_request(text):
 
 
 LINK_ERRORS = (  # yt-dlp's own wording -> strings key; first match wins, never echoed to the user
-    (("private video", "sign in to confirm your age", "confirm you're not a bot", "members-only"), "link_private"),
+    (("confirm you're not a bot", "confirm you are not a bot"), "link_blocked"),
+    (("private video", "sign in to confirm your age", "members-only"), "link_private"),
     (("live event", "is live", "premieres in"), "link_live"),
     (("available in your country", "geo restrict", "blocked it in your country"), "link_region"),
     (("requested format is not available", "no video formats found"), "link_format"),

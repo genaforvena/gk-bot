@@ -940,6 +940,7 @@ class LinkErrorTests(unittest.TestCase):
 
     def test_yt_dlp_lines_map_to_their_cause(self):
         cases = {
+            "ERROR: [youtube] xyz: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication": "link_blocked",
             "ERROR: [youtube] xyz: Private video. Sign in if you've been granted access": "link_private",
             "ERROR: [youtube] xyz: Sign in to confirm your age. This video may be inappropriate": "link_private",
             "ERROR: [youtube] xyz: Video unavailable. This live event will begin in 2 hours": "link_live",
