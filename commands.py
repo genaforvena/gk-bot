@@ -334,8 +334,13 @@ def script_words(text):
             return None
     else:
         words = body.split()
+        # `slice`/`grid N` shorthand, or any single operator statement with arguments
+        # (`stretch 0.8`, `gain 0.5`, `pat bembe` — the words the result buttons append).
+        # A bare one-word operator ("mirror") stays out so it can still be a file caption.
+        single_operator = len(words) > 1 and _head(body) in SCRIPT_OPERATORS
         if not (words[:1] == ["slice"] or (words[:1] == ["grid"] and len(words) > 1
-                                          and (words[1].isdigit() or words[1] == "fill"))):
+                                          and (words[1].isdigit() or words[1] == "fill"))
+                or single_operator):
             return None
         if not _command_words(body):
             return None
@@ -344,7 +349,8 @@ def script_words(text):
 
 
 COMMAND_WORDS = (set(PLAIN_WORDS) | set(PATTERNS) | set(NUMBERS) | set(FLAGS) | set(MODES) | set(SCRIPT_OPERATORS)
-                 | {"l", "pat", "c", "acc", "pr", "m", "amc", "/amc", "audio", "and", "with", "please", "detect", "fill"})
+                 | {"l", "pat", "c", "acc", "pr", "m", "amc", "/amc", "audio", "and", "with", "please", "detect", "fill",
+                    "against"})
 
 
 def _command_token(token):

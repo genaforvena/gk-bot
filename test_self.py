@@ -152,6 +152,14 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.script_words("slice /3"), (["slice /3"], []))
         self.assertEqual(commands.script_words("slice /3 | slice *2"), (["slice /3", "slice *2"], []))
         self.assertIsNone(commands.script_words("grid"))
+        # A single statement copied from a script or result button runs on its own.
+        self.assertEqual(commands.script_words("stretch 0.8"), (["stretch 0.8"], []))
+        self.assertEqual(commands.script_words("gain 0.5"), (["gain 0.5"], []))
+        self.assertEqual(commands.script_words("pat bembe"), (["pat bembe"], []))
+        self.assertEqual(commands.script_words("poly 4 against 3"), (["poly 4 against 3"], []))
+        # A bare one-word caption stays prose.
+        self.assertIsNone(commands.script_words("mirror"))
+        self.assertIsNone(commands.script_words("Slice of life"))
 
     def test_bare_telegram_grid_fills_and_explicit_patterns_stay_as_written(self):
         self.assertEqual(list(commands.fill_grids(["slice /3", "grid 6", "pick random"])),
@@ -450,6 +458,7 @@ class RecipeMenuTests(unittest.TestCase):
         menu = ask("/how")[1]
         self.assertIn("how:shuffle", menu)
         self.assertIn("how:mirror", menu)
+        self.assertIn("how:stretch", menu)
         self.press("how")
         self.assertIn("how:shuffle", self.bot.say.call_args.kwargs["markup"])
         self.press("how:shuffle")
