@@ -172,6 +172,12 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.script_words("slice 250ms env 8%"), (["slice 250ms env 8%"], []))
         self.assertEqual(commands.script_words("slice 400ms env 12%"), (["slice 400ms env 12%"], []))
         self.assertTrue(commands.looks_like_command("slice 250ms env 8%"))
+        # A detached suffix is still a script, not a caption or fragmented legacy words:
+        # gk drops the statement with its attach-it hint, which the bot shows the user.
+        self.assertEqual(commands.script_words("slice 250 ms"), (["slice 250 ms"], []))
+        self.assertEqual(commands.script_words("slice 250 ms env 8 %"), (["slice 250 ms env 8 %"], []))
+        self.assertTrue(commands.looks_like_command("slice 250 ms"))
+        self.assertFalse(commands.looks_like_command("250 ms"))
         # A bare one-word caption stays prose.
         self.assertIsNone(commands.script_words("mirror"))
         self.assertIsNone(commands.script_words("stretch"))

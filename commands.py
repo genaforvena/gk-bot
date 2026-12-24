@@ -362,7 +362,10 @@ def _command_token(token):
     if not word or word in COMMAND_WORDS:
         return True
     if (re.fullmatch(r"[-+]?\d[\d.,:;@\-]*", word) or re.fullmatch(r"[/*]\d+", word)
-            or re.fullmatch(r"\d+(?:ms|%)", word)):
+            or re.fullmatch(r"\d+(?:ms|%)", word)
+            or word in ("ms", "%")):
+        # A detached suffix (`slice 250 ms`, `slice 250 env 8 %`) is kept as a script token so
+        # gk's own hint ("write the 'ms' suffix attached: slice 250ms") reaches the user.
         return True
     return bool(re.search(r"[xX1#o]", word) and re.fullmatch(r"[xX1#o.\-_|,;]+", word))
 
