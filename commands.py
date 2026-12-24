@@ -361,7 +361,8 @@ def _command_token(token):
     word = token.strip("\"'").lower()
     if not word or word in COMMAND_WORDS:
         return True
-    if re.fullmatch(r"[-+]?\d[\d.,:;@\-]*", word) or re.fullmatch(r"[/*]\d+", word):
+    if (re.fullmatch(r"[-+]?\d[\d.,:;@\-]*", word) or re.fullmatch(r"[/*]\d+", word)
+            or re.fullmatch(r"\d+(?:ms|%)", word)):
         return True
     return bool(re.search(r"[xX1#o]", word) and re.fullmatch(r"[xX1#o.\-_|,;]+", word))
 

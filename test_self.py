@@ -166,6 +166,12 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.script_words("gain 0.5"), (["gain 0.5"], []))
         self.assertEqual(commands.script_words("pat bembe"), (["pat bembe"], []))
         self.assertEqual(commands.script_words("poly 4 against 3"), (["poly 4 against 3"], []))
+        # gk's attached suffix forms: a single-statement script such as `slice 250ms env 8%`
+        # must stay a script, not fall through to the legacy reader and lose the slice.
+        self.assertEqual(commands.script_words("slice 250ms"), (["slice 250ms"], []))
+        self.assertEqual(commands.script_words("slice 250ms env 8%"), (["slice 250ms env 8%"], []))
+        self.assertEqual(commands.script_words("slice 400ms env 12%"), (["slice 400ms env 12%"], []))
+        self.assertTrue(commands.looks_like_command("slice 250ms env 8%"))
         # A bare one-word caption stays prose.
         self.assertIsNone(commands.script_words("mirror"))
         self.assertIsNone(commands.script_words("Slice of life"))
@@ -542,6 +548,10 @@ class RecipeMenuTests(unittest.TestCase):
         self.bot.enqueue.reset_mock()
         self.bot.on_message({**self.source, "caption": "slice /3 | grid 2"})
         self.assertEqual(self.bot.enqueue.call_args.args[2], ["slice /3", "grid 2"])
+        self.assertEqual(self.bot.enqueue.call_args.args[3], "script")
+        self.bot.enqueue.reset_mock()
+        self.bot.on_message({**self.source, "caption": "slice 250ms env 8%"})
+        self.assertEqual(self.bot.enqueue.call_args.args[2], ["slice 250ms env 8%"])
         self.assertEqual(self.bot.enqueue.call_args.args[3], "script")
 
     def test_source_with_failed_script_caption_reports_dropped(self):
