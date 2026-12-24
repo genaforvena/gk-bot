@@ -341,7 +341,7 @@ def script_words(text):
         # (`stretch 0.8`, `gain 0.5`, `pat bembe` — the words the result buttons append).
         # A bare one-word operator ("mirror") stays out so it can still be a file caption.
         single_operator = len(words) > 1 and _head(body) in SCRIPT_OPERATORS
-        if not (words[:1] == ["slice"] or (words[:1] == ["grid"] and len(words) > 1
+        if not ((words[:1] == ["slice"] and len(words) > 1) or (words[:1] == ["grid"] and len(words) > 1
                                           and (words[1].isdigit() or words[1] == "fill"))
                 or single_operator):
             return None
@@ -395,9 +395,14 @@ def looks_like_command(text):
         return True
     if not _command_words(body):
         return False
+    words = body.split()
+    # A bare one-word operator ("mirror", "stretch", "slice") stays a prose caption on an upload,
+    # matching script_words(); a plain-word command such as "slow" or "grid" still runs.
+    if len(words) == 1 and words[0].lower() in SCRIPT_OPERATORS and words[0].lower() not in PLAIN_WORDS:
+        return False
     if any(_head(raw) in SCRIPT_OPERATORS for raw in _split_statements(body)):
         return True
-    return body.split()[0].lower() in COMMAND_WORDS
+    return words[0].lower() in COMMAND_WORDS
 
 
 def script_dropped(text):

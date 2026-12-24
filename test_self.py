@@ -174,7 +174,13 @@ class ScriptTests(unittest.TestCase):
         self.assertTrue(commands.looks_like_command("slice 250ms env 8%"))
         # A bare one-word caption stays prose.
         self.assertIsNone(commands.script_words("mirror"))
+        self.assertIsNone(commands.script_words("stretch"))
+        self.assertIsNone(commands.script_words("slice"))
         self.assertIsNone(commands.script_words("Slice of life"))
+        for word in ("mirror", "stretch", "slice"):
+            self.assertFalse(commands.looks_like_command(word), word)
+        self.assertTrue(commands.looks_like_command("slow"))
+        self.assertTrue(commands.looks_like_command("grid"))
 
     def test_bare_telegram_grid_fills_and_explicit_patterns_stay_as_written(self):
         self.assertEqual(list(commands.fill_grids(["slice /3", "grid 6", "pick random"])),
@@ -527,7 +533,8 @@ class RecipeMenuTests(unittest.TestCase):
 
     def test_source_with_plain_caption_queues_analysis(self):
         for caption in ("great track", "Pick me up", "Mix tape", "Slice of life", "Speed it up",
-                        "Grid of 9", "my slow song", "slow down", "shuffle phrases", "less choppy"):
+                        "Grid of 9", "my slow song", "slow down", "shuffle phrases", "less choppy",
+                        "mirror", "stretch", "slice"):
             with self.subTest(caption=caption):
                 self.bot.enqueue.reset_mock()
                 msg = {**self.source, "caption": caption}
