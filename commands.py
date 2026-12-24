@@ -38,8 +38,9 @@ def number(text, low, high, whole):
 def shaped(key, text):
     """Checked argument for the keys that are not plain numbers, or None."""
     if key == "l":
-        m = re.fullmatch(r"([/*]?)(\d{1,5})", text)
-        if not m:
+        m = re.fullmatch(r"([/*]?)(\d{1,5})(ms)?", text)
+        # `250ms` is the script/gk-lib spelling of a millisecond slice; `/2ms` is not a length.
+        if not m or (m.group(3) and m.group(1)):
             return None
         op, n = m.group(1), int(m.group(2))
         return op + str(min(max(n, 1), 16)) if op else str(min(max(n, 40), 5000))
@@ -93,7 +94,9 @@ def read(text):
         else:
             value = None
             if arg is not None:
-                value = number(arg, *NUMBERS[key]) if key in NUMBERS else shaped(key, arg)
+                # `8%` is the script/gk-lib spelling of an envelope percent.
+                text_arg = arg[:-1] if key == "env" and arg.endswith("%") else arg
+                value = number(text_arg, *NUMBERS[key]) if key in NUMBERS else shaped(key, arg)
             if value is None:
                 dropped.append(queue[i])
                 i += 1

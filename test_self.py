@@ -106,6 +106,15 @@ class ReadScriptTests(unittest.TestCase):
                          (["--policy", "sim"], ["ss 0.9", "s 1.3"], "lib"))
         self.assertEqual(commands.read_script("m lib sim w 4"),
                          (["--policy", "sim"], ["w 4"], "lib"))
+        # the attached spellings gk lib and scripts accept map to the same flags
+        self.assertEqual(commands.read_script("m lib sim l 250ms env 8%"),
+                         (["--policy", "sim", "--slice", "250", "--env", "8"], [], "lib"))
+        self.assertEqual(commands.read_script("m lib l 250ms"),
+                         (["--slice", "250"], [], "lib"))
+        self.assertEqual(commands.read_script("m lib l /2ms l 250ms"),
+                         (["--slice", "250"], ["l", "/2ms"], "lib"))
+        self.assertEqual(commands.read_script("m lib l 999999ms"),
+                         ([], ["l", "999999ms"], "lib"))
         statements, dropped, _ = commands.read_script("m poly pr 4:1-2000;3")
         self.assertEqual(statements, ["grid 1"])
         self.assertEqual(dropped, ["pr 4:1-2000;3"])
