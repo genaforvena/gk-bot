@@ -188,6 +188,24 @@ class ScriptTests(unittest.TestCase):
         self.assertTrue(commands.looks_like_command("slow"))
         self.assertTrue(commands.looks_like_command("grid"))
 
+    def test_ranges_stay_in_the_script(self):
+        # gk scripts with `@ A..B` and `from C..D` (docs/language.md Ranges) must reach gk
+        # whole; the allowlist used to drop every ranged statement.
+        self.assertEqual(
+            commands.script_words("gk: grid 1 | pat tresillo | grid 4 @ 75..100 | backwards 0.5 @ 25..50"),
+            (["grid 1", "pat tresillo", "grid 4 @ 75..100", "backwards 0.5 @ 25..50"], []))
+        self.assertEqual(commands.script_words("grid 1 | band 300 4000 @ 25..50"),
+                         (["grid 1", "band 300 4000 @ 25..50"], []))
+        self.assertEqual(commands.script_words("grid 1 @ 0..25 from 50..75"),
+                         (["grid 1 @ 0..25 from 50..75"], []))
+        self.assertEqual(commands.script_words("grid 4 @ 30s..45s"), (["grid 4 @ 30s..45s"], []))
+        self.assertEqual(commands.script_words("grid 4 @ 16b..32b"), (["grid 4 @ 16b..32b"], []))
+        self.assertEqual(commands.script_words("grid 4 @25..50"), (["grid 4 @25..50"], []))
+        self.assertEqual(commands.script_words("backwards 0.5 @ 25..50"),
+                         (["backwards 0.5 @ 25..50"], []))
+        self.assertTrue(commands.looks_like_command("grid 1 @ 0..25 from 50..75"))
+        self.assertTrue(commands.looks_like_command("slice 250 @ 25..50"))
+
     def test_bare_telegram_grid_fills_and_explicit_patterns_stay_as_written(self):
         self.assertEqual(list(commands.fill_grids(["slice /3", "grid 6", "pick random"])),
                          ["slice /3", "grid 6 fill", "pick random"])

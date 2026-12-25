@@ -237,7 +237,7 @@ SCRIPT_OPERATORS = ("grid", "slice", "pick", "euclid", "pat", "poly", "mute", "b
                     "speed", "ss", "snap", "stretch", "band", "gain", "seed")
 SCRIPT_MAX_STATEMENTS = 12
 SCRIPT_MAX_CHARS = 300
-SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%_#\-"|;\\]+')
+SCRIPT_TEXT = re.compile(r'[A-Za-z0-9 ./*+,%_#\-"|;\\@]+')
 
 def _split_statements(body):
     """Split a script body into statements as gk-lang does (docs/language.md Syntax):
@@ -353,13 +353,15 @@ def script_words(text):
 
 COMMAND_WORDS = (set(PLAIN_WORDS) | set(PATTERNS) | set(NUMBERS) | set(FLAGS) | set(MODES) | set(SCRIPT_OPERATORS)
                  | {"l", "pat", "c", "acc", "pr", "m", "amc", "/amc", "audio", "and", "with", "please", "detect", "fill",
-                    "against"})
+                    "against", "@", "from"})
+
+RANGE_TOKEN = re.compile(r"@?\d+(?:\.\d+)?(?:s|b|%)?\.\.\d+(?:\.\d+)?(?:s|b|%)?")
 
 
 def _command_token(token):
     """A word that could appear in a typed command, not prose: a known word, a number, or an argument shape."""
     word = token.strip("\"'").lower()
-    if not word or word in COMMAND_WORDS:
+    if not word or word in COMMAND_WORDS or RANGE_TOKEN.fullmatch(word):
         return True
     if (re.fullmatch(r"[-+]?\d[\d.,:;@\-]*", word) or re.fullmatch(r"[/*]\d+", word)
             or re.fullmatch(r"\d+(?:ms|%)", word)
