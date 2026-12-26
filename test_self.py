@@ -595,6 +595,40 @@ class RecipeMenuTests(unittest.TestCase):
                 body = self.bot.say.call_args.args[1]
                 self.assertTrue(body.startswith(strings.t("en", "not_understood")), body)
 
+    def test_audio_control_word_is_stripped_before_script_parsing(self):
+        cases = {
+            "audio grid 4 @ 75..100": ["grid 4 @ 75..100"],
+            "grid 4 @ 75..100 audio": ["grid 4 @ 75..100"],
+            "gk: audio grid 4 @ 75..100": ["grid 4 @ 75..100"],
+            "audio grid 1 | backwards 0.5 @ 25..50": ["grid 1", "backwards 0.5 @ 25..50"],
+            "audio slice *2 | grid 2 fill": ["slice *2", "grid 2 fill"],
+        }
+        for caption, expected in cases.items():
+            with self.subTest(caption=caption):
+                self.bot.enqueue.reset_mock()
+                msg = {**self.source, "caption": caption}
+                self.bot.on_message(msg)
+                self.bot.enqueue.assert_called_once_with(123, msg, expected, "script", True, [], "en", "amc_script")
+                self.bot.say.assert_not_called()
+        self.bot.enqueue.reset_mock()
+        msg = {**self.source, "caption": "audio gk: detect slower"}
+        self.bot.on_message(msg)
+        self.bot.enqueue.assert_called_once_with(123, msg, ["detect:slower:0"], "detect", True, [], "en", "analyse")
+
+    def test_local_request_strips_the_audio_control_word(self):
+        first, link, words, dropped, mode, audio_only = bot.local_request("clip.mp4 audio grid 4 @ 75..100")
+        self.assertEqual((first, link, words, dropped, mode, audio_only),
+                         ("clip.mp4", None, ["grid 4 @ 75..100"], [], "script", True))
+        first, link, words, dropped, mode, audio_only = bot.local_request(
+            "https://youtu.be/jNQXAC9IVRw audio grid 1 | backwards 0.5 @ 25..50")
+        self.assertEqual((first, link, words, dropped, mode, audio_only),
+                         ("https://youtu.be/jNQXAC9IVRw", "https://youtu.be/jNQXAC9IVRw",
+                          ["grid 1", "backwards 0.5 @ 25..50"], [], "script", True))
+        first, link, words, dropped, mode, audio_only = bot.local_request("clip.mp4 grid 4 @ 75..100 audio")
+        self.assertEqual((words, dropped, mode, audio_only), (["grid 4 @ 75..100"], [], "script", True))
+        first, link, words, dropped, mode, audio_only = bot.local_request("clip.mp4 audio detect slower")
+        self.assertEqual((words, dropped, mode, audio_only), (["detect:slower:0"], [], "detect", True))
+
     def test_lone_detect_runs_a_detect_pass_on_the_latest_mix(self):
         self.bot.last[123] = (time.time(), self.source)
         self.bot.on_message({"chat": self.chat, "text": "gk: detect", "from": {"language_code": "en"}})

@@ -153,21 +153,30 @@ def wants_audio_only(text):
     return "audio" in words_of(text).lower().split()
 
 
+AUDIO_WORD = re.compile(r"(?<!\S)audio(?!\S)", re.IGNORECASE)
+
+
+def without_audio_word(text):
+    """The command text without its `audio` control word (`audio` asks for the sound only)."""
+    return AUDIO_WORD.sub(" ", text)
+
+
 def local_request(text):
     """Parse bot.py --local TEXT: its link (or first word as a file), script words, dropped words, mode, audio_only."""
     first, _, rest = text.partition(" ")
     link = None if Path(first).is_file() else find_link(text)
     said = words_of(rest if not link else text)
-    detect = commands.single_detect(said)
+    command = without_audio_word(said)
+    detect = commands.single_detect(command)
     if detect is not None:
         words = [f"detect:{detect[0]}:{detect[1]}"] if detect[0] else []
         dropped, mode = [], "detect"
     else:
-        script = commands.script_words(said)
+        script = commands.script_words(command)
         if script:
             words, dropped, mode = script[0], script[1], "script"
         else:
-            words, dropped, mode = commands.read_script(said)
+            words, dropped, mode = commands.read_script(command)
     return first, link, words, dropped, mode, wants_audio_only(said)
 
 
@@ -664,25 +673,26 @@ class Bot:
             if name != "/amc":
                 return
         kind, link = self.source_of(msg)
-        multi = commands.rounds(words_of(text))
-        detect = None if multi else commands.single_detect(words_of(text))
-        script = None if (multi or detect is not None) else commands.script_words(words_of(text))
+        said = words_of(text)
+        command = without_audio_word(said)
+        multi = commands.rounds(command)
+        detect = None if multi else commands.single_detect(command)
+        script = None if (multi or detect is not None) else commands.script_words(command)
         if detect is not None:
             words = [f"detect:{detect[0]}:{detect[1]}"] if detect[0] else []
             dropped, mode = [], "detect"
         elif script:
             words, dropped, mode = script[0], script[1], "script"
         else:
-            words, dropped, mode = commands.read_script(words_of(text).replace("/amc", " "))
-            bad_script = commands.script_dropped(words_of(text))
+            words, dropped, mode = commands.read_script(command.replace("/amc", " "))
+            bad_script = commands.script_dropped(command)
             if not words and bad_script:
                 dropped = bad_script
-        said = words_of(text)
-        if (kind or link) and not commands.explicit_script(said) and not commands.looks_like_command(said):
+        if (kind or link) and not commands.explicit_script(command) and not commands.looks_like_command(command):
             # A prose caption ("Grid of 9", "slow groove") is not a command: queue the upload for analysis.
             words, dropped, mode, multi, detect = [], [], "suggest", None, None
         if not words and dropped and (kind or link or self.remembered(chat)):
-            if not (kind or link) or commands.looks_like_command(text):
+            if not (kind or link) or commands.looks_like_command(command):
                 self.say(chat, strings.t(lang, "not_understood")
                          + strings.t(lang, "skipped", words=" ".join(dropped)[:200]))
                 return
