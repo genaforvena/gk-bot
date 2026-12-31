@@ -389,7 +389,10 @@ RANGE_TOKEN = re.compile(rf"@?{_NUM}(?:s|b|%)?\.\.{_NUM}(?:s|b|%)?")
 
 def _command_token(token):
     """A word that could appear in a typed command, not prose: a known word, a number, or an argument shape."""
-    word = token.strip("\"'").lower()
+    # Inside a quoted `mix` script, inner quotes are escaped (`mix "pat \"x..\""`); gk
+    # unescapes them, so a single-statement mix with a quoted inner argument must pass the
+    # token check too instead of falling through to the legacy reader as prose.
+    word = token.replace('\\"', '"').replace("\\\\", "\\").strip("\"'").lower()
     # `pat list` is a documented statement gk answers with the built-in pattern table; keep it
     # out of COMMAND_WORDS so a prose caption starting with "list" is still a caption.
     if not word or word in COMMAND_WORDS or word == "list" or RANGE_TOKEN.fullmatch(word):

@@ -289,6 +289,16 @@ class ScriptTests(unittest.TestCase):
             self.assertEqual(commands.script_words(script), ([script], []), script)
             self.assertTrue(commands.looks_like_command(script), script)
 
+    def test_single_mix_with_escaped_quotes_stays_in_the_script(self):
+        # gk accepts a quoted mix script with inner quotes escaped, e.g.
+        # `mix "pat \"x..\""`; the command token check saw the backslash and treated the lone
+        # statement as prose, so the bot queued the audio instead of rendering the mix.
+        for script in ('mix "pat \\"x..\\""', 'mix "grid 2 | mix \\"grid 4\\""',
+                       'mix "pat \\"x;x\\"" @ 25..50'):
+            self.assertEqual(commands.script_words(script), ([script], []), script)
+            self.assertTrue(commands.looks_like_command(script), script)
+        self.assertIsNone(commands.script_words('"hello \\"world\\""'))
+
     def test_pat_list_reaches_gk_for_the_pattern_table(self):
         # docs/language.md: `pat list` is dropped with the built-in pattern table as its note.
         # The command token check lacked `list`, so the bot treated it as a caption and never ran gk.
