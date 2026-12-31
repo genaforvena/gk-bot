@@ -3,6 +3,7 @@
 Run: python3 -m unittest test_self
 """
 from contextlib import redirect_stderr, redirect_stdout
+import random
 import re
 import io
 import json
@@ -135,6 +136,32 @@ class ReadScriptTests(unittest.TestCase):
             with patch.object(bot.random, "choice", side_effect=lambda seq: seq[kind % len(seq)]):
                 words = bot.surprise()
             self.assertEqual(commands.script_words("gk: " + " | ".join(words)), (words, []))
+
+    def test_ranges_show_up_in_styles_suggestions_how_and_help(self):
+        self.assertIn("@ 50..100", bot.style_command("lc"))
+        for seed in range(40):
+            rng = random.Random(seed)
+            if any("@" in script for _, script in suggestions.scripts(suggestions.Profile(2, 44, 0), rng=rng)):
+                break
+        else:
+            self.fail("suggestions never use ranges")
+        ranged = suggestions.explorations("ranges", suggestions.Profile(2, 44, 0))
+        self.assertEqual(len(ranged), 2)
+        self.assertTrue(any("@" in script for script in ranged))
+        self.assertTrue(any(" from " in script for script in ranged))
+        for script in ranged:
+            self.assertEqual(commands.script_words(script)[1], [])
+        for key in suggestions.DIRECTIONS:
+            for script in suggestions.explorations(key, suggestions.Profile(2, 44, 0)):
+                self.assertEqual(commands.script_words(script)[1], [], script)
+        self.assertEqual(suggestions.direction("different parts"), "ranges")
+        self.assertEqual(suggestions.direction("разные части"), "ranges")
+        for lang in ("en", "ru"):
+            for key in ("help", "guide"):
+                text = strings.t(lang, key)
+                self.assertIn("@ A..B", text)
+                self.assertIn("from C..D", text)
+                self.assertIn("@ 25..50", text)
 
 
 class ScriptTests(unittest.TestCase):

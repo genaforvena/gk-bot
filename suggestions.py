@@ -128,6 +128,12 @@ def scripts(profile, page=0, rng=None):
         # occasional second slice composes lengths (slice *2 | slice /3 ...)
         if rng.random() < 0.25:
             parts.insert(1, _slice_stmt(rng, beats, fade))
+        # sometimes touch only part of the track with a range
+        if rng.random() < 0.3:
+            spots = [i for i, p in enumerate(parts) if p.startswith(("grid ", "backwards", "pick "))]
+            if spots:
+                i = rng.choice(spots)
+                parts[i] += " @ " + rng.choice(["25..50", "50..75", "50..100"])
         script = " | ".join(parts)
         if script in seen:
             continue
@@ -168,6 +174,8 @@ DIRECTIONS = {
     "mirror": ("mirror the hits", "mirror the order", "mirror", "flip the order",
                "reverse the order", "reverse the order of hits",
                "отзеркалить порядок", "зеркально", "в обратном порядке"),
+    "ranges": ("different parts", "different grinds", "only the ending", "a range",
+               "range", "разные части", "разные участки", "только конец", "диапазон"),
 }
 
 
@@ -204,4 +212,9 @@ def explorations(key, profile):
     if key == "mirror":
         return tuple(cut(f"*{beats}", tail=" | mirror" + more)
                      for more in ("", " | backwards 0.25"))
+    if key == "ranges":
+        return (
+            f"gk: slice *{beats} env {fade} | grid {beats} fill | pick random | backwards 0.5 @ 50..100",
+            f"gk: slice *{beats} env {fade} | grid {beats} fill @ 50..100 from 0..50 | pick random",
+        )
     raise ValueError("unknown exploration")

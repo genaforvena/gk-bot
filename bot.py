@@ -34,7 +34,7 @@ STYLES = {  # button id -> script statements (labels: strings.TEXT["style_" + id
     "bm": ["grid 1", "pat bembe", "snap"],
     "py": ["grid 1", "poly 4 against 3"],
     "ls": ["slice *2 env 50", "grid 2 fill", "pick random"],
-    "lc": ["slice /2 env 36", "grid 1 fill", "pick random", "backwards 0.25"],
+    "lc": ["slice /2 env 36", "grid 1 fill", "pick random", "backwards 0.25 @ 50..100"],
     "rn": None,  # surprise: random script
 }
 SCRIPT_EDITS = {"backwards": "backwards 0.25", "stretch": "stretch 0.8"}
@@ -334,6 +334,12 @@ def surprise():
     else:
         words = [f"slice {random.choice(['/2', '/4', '*2'])}",
                  f"backwards {random.choice(['0', '0.25', '0.5'])}"]
+    if words[0].startswith("slice ") and len(words) > 1:
+        # rw branch: a range on the backwards statement touches only part of the track.
+        if random.random() < 0.5:
+            words[1] += " @ " + random.choice(["25..50", "50..75", "50..100"])
+    elif random.random() < 0.5:
+        words[1] += " @ " + random.choice(["25..50", "50..75", "50..100"])
     return words + ([f"stretch {random.choice(['0.85', '1.15'])}"] if random.random() < 0.3 else [])
 
 

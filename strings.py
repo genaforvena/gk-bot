@@ -22,6 +22,8 @@ TEXT = {
         "2. Tap a suggested GK command. The result shows the script, which you can copy and change. For example:\n"
         "   gk: slice *2 env 44 | grid 2 | pick random\n"
         "   gk: slice *2 | euclid 3 8 | pick random\n"
+        "   gk: slice *2 | grid 2 | pick random | backwards 0.5 @ 25..50\n"
+        "Ranges: add `@ A..B` after a statement to touch only that part (percent, or s seconds / b beats); material operators can add `from C..D` to read another part. A bad range drops that whole statement with a note.\n"
         "3. Tap a button under a result to work on it again. Every button and command continues the chat's latest mix in order — tap four and you get four passes, one after another, on the single latest audio. Reply to a result with a script to do the same. Send a new file to start over.\nThe 🎲 Random command button copies a fresh gk: script to your clipboard — edit it, paste it here, and send it as a normal follow command. Nothing is queued until you send.\n\n"
         "A video comes back as video; tap 🎧 to get sound only.\n\n"
         "Limits: sources up to 25 minutes. I use the first 5 minutes of a video and the first 10 of audio. "
@@ -33,6 +35,8 @@ TEXT = {
         "2. Нажмите предложенную команду GK. Скрипт из подписи к результату можно скопировать и изменить. Например:\n"
         "   gk: slice *2 env 44 | grid 2 | pick random\n"
         "   gk: slice *2 | euclid 3 8 | pick random\n"
+        "   gk: slice *2 | grid 2 | pick random | backwards 0.5 @ 25..50\n"
+        "Диапазоны: добавьте `@ A..B` после шага, чтобы затронуть только эту часть (проценты, или s — секунды, b — доли); операторы материала могут добавить `from C..D`, чтобы читать из другой части. Плохой диапазон отбрасывает весь этот шаг с пояснением.\n"
         "3. Нажмите кнопку под результатом, чтобы обработать его ещё раз. Каждая кнопка и команда продолжает последний микс чата по порядку — четыре нажатия дадут четыре прохода подряд на одном последнем аудио. Можно также ответить на результат скриптом. Новый файл начинает цепочку заново.\nКнопка 🎲 «Случайная команда» копирует свежий скрипт gk: в буфер обмена — отредактируйте его, вставьте сюда и отправьте как обычную следующую команду. Пока что ничего не ставится в очередь.\n\n"
         "Видео возвращается видео; нажмите 🎧, чтобы получить только звук.\n\n"
         "Ограничения: источники до 25 минут. Беру первые 5 минут видео и первые 10 минут аудио. "
@@ -58,6 +62,12 @@ TEXT = {
         "Turn some cuts around\n"
         "gk: slice *2 env 44 | grid 2 fill | pick random | backwards 0.5\n"
         "(backwards alone = every cut reversed; backwards 0.25 = a quarter of them)\n\n"
+        "Different grinds in different parts (ranges)\n"
+        "Add @ A..B after a statement to touch only that part of the track: percent by default, or s for seconds (30s..45s) and b for beats (16b..32b). Edges snap to the beat grid.\n"
+        "gk: slice *2 env 44 | grid 2 fill | pick random | backwards 0.5 @ 25..50\n"
+        "Material operators can add from C..D to read another part:\n"
+        "gk: grid 1 @ 0..25 from 50..75 | pick random\n"
+        "The rest of the track stays as it was; a bad range drops that whole statement with a note.\n\n"
         "A named rhythm instead of a plain grid\n"
         "gk: slice *2 | euclid 3 8 | pick random\n"
         "Patterns you can name: {patterns} …\n\n"
@@ -94,6 +104,12 @@ TEXT = {
         "Развернуть часть нарезок\n"
         "gk: slice *2 env 44 | grid 2 fill | pick random | backwards 0.5\n"
         "(backwards одно = все кусочки задом наперёд; backwards 0.25 = четверть из них)\n\n"
+        "Разные части трека по-разному (диапазоны)\n"
+        "Добавьте @ A..B после шага, чтобы затронуть только эту часть трека: по умолчанию проценты, или s — секунды (30s..45s), b — доли (16b..32b). Края привязываются к сетке долей.\n"
+        "gk: slice *2 env 44 | grid 2 fill | pick random | backwards 0.5 @ 25..50\n"
+        "Операторы материала могут добавить from C..D, чтобы читать из другой части:\n"
+        "gk: grid 1 @ 0..25 from 50..75 | pick random\n"
+        "Остальная часть трека остаётся как была; плохой диапазон отбрасывает весь этот шаг с пояснением.\n\n"
         "Именованный ритм вместо ровной сетки\n"
         "gk: slice *2 | euclid 3 8 | pick random\n"
         "Имена ритмов: {patterns} …\n\n"
@@ -150,6 +166,9 @@ TEXT = {
     "try_mirror": ("mirror the hits", "отзеркалить порядок"),
     "how_mirror": ("Mirror flips the order of the hits, not the sound inside each grain. Compare with backwards, which turns each grain's sound around.",
                    "mirror переворачивает порядок попаданий, а не звук внутри зерна. Сравните с backwards: он разворачивает сам звук."),
+    "try_ranges": ("different parts", "разные части"),
+    "how_ranges": ("Give different parts of the track different grinds. Add @ A..B (percent, or s seconds / b beats) to touch only that part, and from C..D on a placement to read another part. Edges snap to the beat grid; a bad range drops that statement with a note.",
+                   "Обработайте разные части трека по-разному. Добавьте @ A..B (проценты или s — секунды / b — доли), чтобы затронуть только эту часть, и from C..D у расстановки, чтобы читать из другой части. Края привязываются к сетке долей; плохой диапазон отбрасывает этот шаг с пояснением."),
     "more_ideas": ("A few more scripts to try on this source.", "Ещё несколько скриптов для этого источника."),
     "nice_command": ("Nice command. Now send me the audio, video or link to use it on.",
                      "Хорошая команда. Теперь пришлите аудио, видео или ссылку, к которым её применить."),
