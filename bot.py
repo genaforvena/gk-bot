@@ -38,6 +38,8 @@ STYLES = {  # button id -> script statements (labels: strings.TEXT["style_" + id
     "rn": None,  # surprise: random script
 }
 SCRIPT_EDITS = {"backwards": "backwards 0.25", "stretch": "stretch 0.8"}
+# Telegram caps copy_text at 256 characters; a script cut there loses the edit or mid-statement.
+COPY_TEXT_LIMIT = 256
 
 
 class CommandError(Exception):
@@ -392,7 +394,9 @@ def fits_script_menu(words):
 def script_edit(words):
     operators = {word.split()[0].lower() for word in words}
     for operator, statement in SCRIPT_EDITS.items():
-        if operator not in operators and fits_script_menu([*words, statement]):
+        if (operator not in operators
+                and len(edit_command(words, (operator, statement))) <= COPY_TEXT_LIMIT
+                and fits_script_menu([*words, statement])):
             return operator, statement
     return None
 
@@ -442,7 +446,7 @@ def reshape_rounds(count=RESHAPE_ROUNDS):
 
 
 def copy_button(label, text):
-    return {"text": label, "copy_text": {"text": text[:256]}}
+    return {"text": label, "copy_text": {"text": text[:COPY_TEXT_LIMIT]}}
 
 
 def recipe_keyboard(lang, profile, page=0, result_kind=None, edit_words=None):

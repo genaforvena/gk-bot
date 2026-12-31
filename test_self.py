@@ -846,6 +846,20 @@ class RecipeMenuTests(unittest.TestCase):
         self.assertIsNone(bot.script_edit(["snap"] * commands.SCRIPT_MAX_STATEMENTS))
         self.assertIsNone(bot.script_edit(["pat tresillo", "backwards 0.25", "stretch 0.8"]))
 
+    def test_edit_is_never_cut_by_the_copy_text_limit(self):
+        # A long user script (up to 300 chars) can pass fits_script_menu yet the
+        # copy button would cut copy_text at 256, dropping the edit mid-word.
+        wide = ["mix \"pat bembe | gain 0.5\""] * 7 + ["grid 1"] * 3 + ["gain 0.5"]
+        self.assertLessEqual(len(bot.edit_command(wide, ("stretch", "stretch 0.8"))), 256)
+        self.assertGreater(len(bot.edit_command(wide, ("backwards", "backwards 0.25"))), 256)
+        self.assertEqual(bot.script_edit(wide), ("stretch", "stretch 0.8"))
+        full = ["mix \"pat bembe | gain 0.5\""] * 5 + ["pat tresillo cyc 1"] * 6
+        self.assertIsNone(bot.script_edit(full))
+        rows = json.loads(bot.recipe_keyboard("en", None, result_kind="audio", edit_words=wide))["inline_keyboard"]
+        texts = [b["copy_text"]["text"] for row in rows for b in row if "copy_text" in b]
+        self.assertTrue(any(t.endswith("| stretch 0.8") for t in texts))
+        self.assertTrue(all(t.count("| stretch 0.8") == 1 for t in texts if t.endswith("| stretch 0.8")))
+
     def test_link_can_carry_a_script(self):
         source = {"chat": self.chat, "message_id": 44,
                   "text": "https://youtu.be/example\ngk: slice 180 | euclid 3 8"}
