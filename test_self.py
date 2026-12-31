@@ -232,6 +232,13 @@ class ScriptTests(unittest.TestCase):
                          (["backwards 0.5 @ 25..50"], []))
         self.assertTrue(commands.looks_like_command("grid 1 @ 0..25 from 50..75"))
         self.assertTrue(commands.looks_like_command("slice 250 @ 25..50"))
+        # A single statement with a range and no `|` must reach gk too; "random", "onset" and
+        # "raw" were missing from the command vocabulary, so the bot called them not understood.
+        for script in ("pick random @ 25..50", "pick onset @ 0..50", "band raw @ 0..50",
+                       "pick random @ 0..25 from 50..75"):
+            self.assertEqual(commands.script_words(script), ([script], []))
+        self.assertEqual(commands.script_words("pick random"), (["pick random"], []))
+        self.assertEqual(commands.script_words("band raw"), (["band raw"], []))
 
     def test_bare_telegram_grid_fills_and_explicit_patterns_stay_as_written(self):
         self.assertEqual(list(commands.fill_grids(["slice /3", "grid 6", "pick random"])),

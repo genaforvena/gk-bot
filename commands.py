@@ -353,7 +353,7 @@ def script_words(text):
 
 COMMAND_WORDS = (set(PLAIN_WORDS) | set(PATTERNS) | set(NUMBERS) | set(FLAGS) | set(MODES) | set(SCRIPT_OPERATORS)
                  | {"l", "pat", "c", "acc", "pr", "m", "amc", "/amc", "audio", "and", "with", "please", "detect", "fill",
-                    "against", "@", "from"})
+                    "against", "@", "from", "random", "onset", "raw"})
 
 RANGE_TOKEN = re.compile(r"@?\d+(?:\.\d+)?(?:s|b|%)?\.\.\d+(?:\.\d+)?(?:s|b|%)?")
 
