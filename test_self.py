@@ -284,6 +284,11 @@ class ScriptTests(unittest.TestCase):
                          (['pat "x#x#"'], []))
         self.assertTrue(commands.looks_like_command("grid 4 @ 25..50 # last quarter"))
         self.assertIsNone(commands.script_words("Slice of life # caption"))
+        # A caption that is only a `#` comment has no words left after stripping; it must be a
+        # plain caption, not an IndexError in the upload handler (`# icon` on a file).
+        for caption in ("# icon", "#", "  # just a comment"):
+            self.assertFalse(commands.looks_like_command(caption), caption)
+            self.assertIsNone(commands.script_words(caption))
 
     def test_newlines_and_comments_separate_script_statements(self):
         self.assertEqual(commands.script_words("gk: grid 2\npat x__x | snap"),

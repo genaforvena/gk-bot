@@ -423,9 +423,9 @@ def looks_like_command(text):
     if body.lower().startswith("gk:"):
         return True
     body = _strip_comments(body)
-    if not _command_words(body):
-        return False
     words = body.split()
+    if not words or not _command_words(body):
+        return False
     # A bare one-word operator ("mirror", "stretch", "slice") stays a prose caption on an upload,
     # matching script_words(); a plain-word command such as "slow" or "grid" still runs.
     if len(words) == 1 and words[0].lower() in SCRIPT_OPERATORS and words[0].lower() not in PLAIN_WORDS:
