@@ -239,6 +239,18 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(list(commands.fill_grids(["grid 1 fill", "pat x.x."])),
                          ["grid 1 fill", "pat x.x."])
 
+    def test_ranged_plain_grids_fill_too(self):
+        self.assertEqual(list(commands.fill_grids(["grid 4 @ 75..100",
+                                                   "grid 2 @ 0..25 from 50..75",
+                                                   "grid @25..50",
+                                                   "grid 4 fill @ 75..100",
+                                                   "grid 2 @ 25..50 fill"])),
+                         ["grid 4 fill @ 75..100",
+                          "grid 2 fill @ 0..25 from 50..75",
+                          "grid fill @25..50",
+                          "grid 4 fill @ 75..100",
+                          "grid 2 @ 25..50 fill"])
+
     def test_underscore_pattern_keeps_the_script_and_later_statements(self):
         # docs/language.md Syntax: rests are `. - _ 0`; `_` must pass the statement allowlist,
         # not fall through to the legacy reader (which rewrote `grid 2 | pat x__x` to `grid 1 | pat x__x`).

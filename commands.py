@@ -539,10 +539,19 @@ def rounds(text):
 
 
 def fill_grids(statements):
-    """A plain Telegram grid uses the whole window."""
+    """A plain Telegram grid uses the whole window, including one with a range suffix."""
     for statement in statements:
         words = statement.split()
-        if words[0].lower() == "grid" and (len(words) == 1 or (len(words) == 2 and words[1].isdigit())):
-            yield statement + " fill"
+        if words[0].lower() != "grid" or any(w.lower() == "fill" for w in words):
+            yield statement
+            continue
+        # The placement arguments end at a `@` range or a `from` clause; any other
+        # wording leaves the statement to gk's own parser.
+        cut = next((i for i, w in enumerate(words[1:], start=1)
+                    if w.startswith("@") or w.lower() == "from"), len(words))
+        head = words[1:cut]
+        if len(head) == 0 or (len(head) == 1 and head[0].isdigit()):
+            words.insert(cut, "fill")
+            yield " ".join(words)
         else:
             yield statement
