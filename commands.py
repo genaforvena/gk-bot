@@ -379,7 +379,12 @@ COMMAND_WORDS = (set(PLAIN_WORDS) | set(PATTERNS) | set(NUMBERS) | set(FLAGS) | 
                  | {"l", "pat", "c", "acc", "pr", "m", "amc", "/amc", "audio", "and", "with", "please", "detect", "fill",
                     "against", "@", "from", "random", "onset", "raw"})
 
-RANGE_TOKEN = re.compile(r"@?\d+(?:\.\d+)?(?:s|b|%)?\.\.\d+(?:\.\d+)?(?:s|b|%)?")
+# A gk number: `250`, `0.5`, `.5`, `1.`, `5e-1`. gk parses these everywhere a number is
+# expected, so a leading dot or exponent must stay in the script words instead of falling
+# through to the legacy reader (where `backwards .5` became a whole `slice *1 | grid 2 | pick
+# random | backwards 0.5` preset and `grid 2 @ .25..50` lost its range and ran `grid 1`).
+_NUM = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+RANGE_TOKEN = re.compile(rf"@?{_NUM}(?:s|b|%)?\.\.{_NUM}(?:s|b|%)?")
 
 
 def _command_token(token):
@@ -387,8 +392,8 @@ def _command_token(token):
     word = token.strip("\"'").lower()
     if not word or word in COMMAND_WORDS or RANGE_TOKEN.fullmatch(word):
         return True
-    if (re.fullmatch(r"[-+]?\d[\d.,:;@\-]*", word) or re.fullmatch(r"[/*]\d+", word)
-            or re.fullmatch(r"\d+(?:ms|%)", word)
+    if (re.fullmatch(rf"{_NUM}(?:ms|%|s|b)?", word) or re.fullmatch(rf"[/*]{_NUM}", word)
+            or re.fullmatch(r"[-+]?\d[\d.,:;@\-]*", word)
             or word in ("ms", "%")):
         # A detached suffix (`slice 250 ms`, `slice 250 env 8 %`) is kept as a script token so
         # gk's own hint ("write the 'ms' suffix attached: slice 250ms") reaches the user.

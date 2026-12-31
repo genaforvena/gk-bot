@@ -240,6 +240,17 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(commands.script_words("pick random"), (["pick random"], []))
         self.assertEqual(commands.script_words("band raw"), (["band raw"], []))
 
+    def test_decimal_and_exponent_numbers_stay_in_the_script(self):
+        # gk accepts `.5`, `1.`, `5e-1` wherever it takes a number. The bot's command token check
+        # only matched digits-then-dot, so a standalone `backwards .5` fell through to the legacy
+        # reader and became `slice *1 | grid 2 | pick random | backwards 0.5`, and
+        # `grid 2 @ .25..50` became `grid 1` with its range dropped.
+        for script in ("backwards .5", "speed .9", "stretch .8", "gain .5",
+                       "backwards 5e-1", "grid 2 @ .25..50", "grid 2 @ 2.5e1..50",
+                       "grid 2 @ +5..+10", "slice /2.5", "slice /.5", "slice *2.5"):
+            self.assertEqual(commands.script_words(script), ([script], []), script)
+            self.assertTrue(commands.looks_like_command(script), script)
+
     def test_bare_telegram_grid_fills_and_explicit_patterns_stay_as_written(self):
         self.assertEqual(list(commands.fill_grids(["slice /3", "grid 6", "pick random"])),
                          ["slice /3", "grid 6 fill", "pick random"])
