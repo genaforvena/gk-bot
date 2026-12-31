@@ -275,6 +275,15 @@ class ScriptTests(unittest.TestCase):
                          (['pat "x#x#"', "snap"], []))
         self.assertEqual(commands.script_words('gk: grid 2 # note | snap'),
                          (["grid 2"], []))
+        # A single statement with an inline comment (no `gk:`, no `|`) is still a script; the
+        # comment must not send it to the legacy reader (`grid 4 @ 25..50 # last quarter` used
+        # to drop the statement and fall back to `grid 1 fill`).
+        self.assertEqual(commands.script_words("grid 4 @ 25..50 # last quarter"),
+                         (["grid 4 @ 25..50"], []))
+        self.assertEqual(commands.script_words('pat "x#x#" # four hits'),
+                         (['pat "x#x#"'], []))
+        self.assertTrue(commands.looks_like_command("grid 4 @ 25..50 # last quarter"))
+        self.assertIsNone(commands.script_words("Slice of life # caption"))
 
     def test_newlines_and_comments_separate_script_statements(self):
         self.assertEqual(commands.script_words("gk: grid 2\npat x__x | snap"),

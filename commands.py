@@ -283,6 +283,29 @@ def _head(raw):
     return words[0].lower() if words else ""
 
 
+def _strip_comments(body):
+    """Drop `#` comments outside double quotes as gk-lang does; `pat "x#x#"` keeps its hits."""
+    out, in_quotes, i = [], False, 0
+    while i < len(body):
+        ch = body[i]
+        if in_quotes and ch == "\\" and i + 1 < len(body) and body[i + 1] in ('"', "\\"):
+            out.append(ch)
+            out.append(body[i + 1])
+            i += 2
+            continue
+        if ch == '"':
+            in_quotes = not in_quotes
+            out.append(ch)
+        elif ch == "#" and not in_quotes:
+            while i < len(body) and body[i] not in "\r\n":
+                i += 1
+            continue
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _unquoted_semicolon(statement):
     """As gk-lang's unquoted_semicolon: `;` here is never a separator, so the statement is dropped.
     Inside quotes `\"` and `\\` are escaped, as in `_split_statements`; toggling on the escaped
@@ -336,6 +359,7 @@ def script_words(text):
         if not any(_head(raw) in SCRIPT_OPERATORS for raw in _split_statements(body)):
             return None
     else:
+        body = _strip_comments(body)
         words = body.split()
         # `slice`/`grid N` shorthand, or any single operator statement with arguments
         # (`stretch 0.8`, `gain 0.5`, `pat bembe` — the words the result buttons append).
@@ -398,6 +422,7 @@ def looks_like_command(text):
         return False
     if body.lower().startswith("gk:"):
         return True
+    body = _strip_comments(body)
     if not _command_words(body):
         return False
     words = body.split()
