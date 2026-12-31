@@ -260,6 +260,14 @@ class ScriptTests(unittest.TestCase):
             self.assertEqual(commands.script_words(script), ([script], []), script)
             self.assertTrue(commands.looks_like_command(script), script)
 
+    def test_pat_list_reaches_gk_for_the_pattern_table(self):
+        # docs/language.md: `pat list` is dropped with the built-in pattern table as its note.
+        # The command token check lacked `list`, so the bot treated it as a caption and never ran gk.
+        self.assertEqual(commands.script_words("pat list"), (["pat list"], []))
+        self.assertTrue(commands.looks_like_command("pat list"))
+        # A prose caption starting with "list" is still a caption.
+        self.assertFalse(commands.looks_like_command("list of tracks"))
+
     def test_bare_telegram_grid_fills_and_explicit_patterns_stay_as_written(self):
         self.assertEqual(list(commands.fill_grids(["slice /3", "grid 6", "pick random"])),
                          ["slice /3", "grid 6 fill", "pick random"])

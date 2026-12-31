@@ -390,7 +390,9 @@ RANGE_TOKEN = re.compile(rf"@?{_NUM}(?:s|b|%)?\.\.{_NUM}(?:s|b|%)?")
 def _command_token(token):
     """A word that could appear in a typed command, not prose: a known word, a number, or an argument shape."""
     word = token.strip("\"'").lower()
-    if not word or word in COMMAND_WORDS or RANGE_TOKEN.fullmatch(word):
+    # `pat list` is a documented statement gk answers with the built-in pattern table; keep it
+    # out of COMMAND_WORDS so a prose caption starting with "list" is still a caption.
+    if not word or word in COMMAND_WORDS or word == "list" or RANGE_TOKEN.fullmatch(word):
         return True
     if (re.fullmatch(rf"{_NUM}(?:ms|%|s|b)?", word) or re.fullmatch(rf"[/*]{_NUM}", word)
             or re.fullmatch(r"[-+]?\d[\d.,:;@\-]*", word)
