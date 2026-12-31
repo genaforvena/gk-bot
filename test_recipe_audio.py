@@ -60,8 +60,12 @@ class RecipeAudioTests(unittest.TestCase):
                     moved = sum(place != origin for place, origin, _ in edits)
                     # A recipe with fewer than 4 grains cannot move 90% of them (1 grain is 0 or 100%):
                     # the recipes still render and differ, so only the longer edit lists are checked here.
-                    if len(edits) >= 4:
+                    # A ranged recipe only re-sources the grains starting inside its range, so most
+                    # grains outside it correctly keep their source time.
+                    if len(edits) >= 4 and "@" not in script:
                         self.assertGreater(moved, len(edits) * 0.9)
+                    else:
+                        self.assertGreater(moved, 0)
                     with wave.open(str(work / "out/script.wav"), "rb") as file:
                         rendered = array("h")
                         rendered.frombytes(file.readframes(file.getnframes()))
