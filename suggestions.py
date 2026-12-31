@@ -128,9 +128,11 @@ def scripts(profile, page=0, rng=None):
         # occasional second slice composes lengths (slice *2 | slice /3 ...)
         if rng.random() < 0.25:
             parts.insert(1, _slice_stmt(rng, beats, fade))
-        # sometimes touch only part of the track with a range
+        # sometimes touch only part of the track with a range; never on `grid`, the only
+        # placement here: on a short source a placement range can snap empty and drop the
+        # statement, leaving the script with no grains and the suggested button failing
         if rng.random() < 0.3:
-            spots = [i for i, p in enumerate(parts) if p.startswith(("grid ", "backwards", "pick "))]
+            spots = [i for i, p in enumerate(parts) if p.startswith(("backwards", "pick "))]
             if spots:
                 i = rng.choice(spots)
                 parts[i] += " @ " + rng.choice(["25..50", "50..75", "50..100"])
@@ -215,6 +217,6 @@ def explorations(key, profile):
     if key == "ranges":
         return (
             f"gk: slice *{beats} env {fade} | grid {beats} fill | pick random | backwards 0.5 @ 50..100",
-            f"gk: slice *{beats} env {fade} | grid {beats} fill @ 50..100 from 0..50 | pick random",
+            f"gk: slice *{beats} env {fade} | grid {beats} fill | pick random @ 50..100 from 0..50",
         )
     raise ValueError("unknown exploration")

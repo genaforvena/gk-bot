@@ -163,6 +163,24 @@ class ReadScriptTests(unittest.TestCase):
                 self.assertIn("from C..D", text)
                 self.assertIn("@ 25..50", text)
 
+    def test_suggested_scripts_keep_an_unranged_grid(self):
+        # `grid` is the only placement in suggested and exploration scripts; a range on it can
+        # snap empty on a short source (1.2 s) and drop the statement, so the script places no
+        # grains and the suggested button fails. Ranges belong on pick/backwards instead.
+        for profile in (suggestions.Profile(1, 47, 0, 3, 1), suggestions.Profile(2, 44, 0)):
+            for seed in range(40):
+                for page in (0, 1):
+                    for _, script in suggestions.scripts(profile, page, rng=random.Random(seed)):
+                        grid = [p for p in script.split(" | ") if p.startswith("grid ")]
+                        self.assertTrue(grid, script)
+                        for stmt in grid:
+                            self.assertNotIn("@", stmt, script)
+        for profile in (None, suggestions.Profile(1, 47, 0, 3, 1)):
+            for key in suggestions.DIRECTIONS:
+                for script in suggestions.explorations(key, profile):
+                    grid = [p for p in script.split(" | ") if p.startswith("grid ")]
+                    self.assertTrue(grid and all("@" not in p for p in grid), script)
+
 
 class ScriptTests(unittest.TestCase):
     def test_gk_prefix_or_bars_with_operators_make_a_script(self):
