@@ -23,8 +23,9 @@ class RecipeAudioTests(unittest.TestCase):
     def test_bot_pattern_names_match_the_bundled_gk(self):
         gk = Path(__file__).with_name("gk")
         result = subprocess.run([str(gk), "patterns"], capture_output=True, text=True, check=True)
-        names = {line.split()[0] for line in result.stdout.splitlines()[1:]
-                 if line.split() and line.split()[0] not in ("Additive", "Slot")}
+        # Pattern entries are indented; the header and footer help lines are not.
+        names = {line.split()[0] for line in result.stdout.splitlines()
+                 if line.startswith("  ") and line.split()}
         self.assertEqual(set(commands.PATTERNS), names)
 
     def test_generated_starters_move_phrases_without_flattening_peaks(self):
