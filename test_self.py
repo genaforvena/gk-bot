@@ -251,6 +251,15 @@ class ScriptTests(unittest.TestCase):
             self.assertEqual(commands.script_words(script), ([script], []), script)
             self.assertTrue(commands.looks_like_command(script), script)
 
+    def test_zero_rest_slot_patterns_stay_in_the_script(self):
+        # `0` is a rest in a slot string (docs/language.md: rests `. - _ 0`). The command token
+        # check omitted it, so a standalone `pat x0.. @ 25..50` fell through to the legacy reader,
+        # which kept `pat x0..` and silently dropped the range (a whole-track run).
+        for script in ("pat x0..", "pat 0x..", "pat x0.. @ 25..50", "pat x0.. cyc 2",
+                       'pat "x0.. x..0"', 'pat "x0.. x..0" @ 0..25 from 50..75'):
+            self.assertEqual(commands.script_words(script), ([script], []), script)
+            self.assertTrue(commands.looks_like_command(script), script)
+
     def test_bare_telegram_grid_fills_and_explicit_patterns_stay_as_written(self):
         self.assertEqual(list(commands.fill_grids(["slice /3", "grid 6", "pick random"])),
                          ["slice /3", "grid 6 fill", "pick random"])
