@@ -400,7 +400,10 @@ def _command_token(token):
         # A detached suffix (`slice 250 ms`, `slice 250 env 8 %`) is kept as a script token so
         # gk's own hint ("write the 'ms' suffix attached: slice 250ms") reaches the user.
         return True
-    return bool(re.search(r"[xX1#o]", word) and re.fullmatch(r"[xX1#o0.\-_|,;]+", word))
+    # A slot-string token may hold only rests (`...`, `.-`): spaces separate groups inside a
+    # quoted pattern (`pat "x.. ..."`), and gk ignores spaces between slots, so the rest-only
+    # group must stay in the script words too (not only tokens carrying a hit glyph).
+    return bool(re.fullmatch(r"[xX1#o0.\-_|,;]+", word))
 
 
 def _command_words(body):

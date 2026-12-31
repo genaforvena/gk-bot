@@ -260,6 +260,17 @@ class ScriptTests(unittest.TestCase):
             self.assertEqual(commands.script_words(script), ([script], []), script)
             self.assertTrue(commands.looks_like_command(script), script)
 
+    def test_rest_only_slot_groups_stay_in_the_script(self):
+        # gk ignores spaces and separators inside a slot string (docs/language.md; pattern.rs
+        # IGNORE_CHARS), so `pat "x.. ..."` is a valid quoted pattern. The command token check
+        # required a hit glyph in every slot token, so the rest-only group `...` made a
+        # single-statement script fall through to the legacy reader and lose the statement
+        # (and any range on it).
+        for script in ('pat "x.. ..."', 'pat "x... ."', 'pat "x.. ..." @ 25..50',
+                       'pat "x.. ..." cyc 2', 'pat "x..,.."', 'pat "x.. ..." from 0..25'):
+            self.assertEqual(commands.script_words(script), ([script], []), script)
+            self.assertTrue(commands.looks_like_command(script), script)
+
     def test_pat_list_reaches_gk_for_the_pattern_table(self):
         # docs/language.md: `pat list` is dropped with the built-in pattern table as its note.
         # The command token check lacked `list`, so the bot treated it as a caption and never ran gk.
